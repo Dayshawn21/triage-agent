@@ -9,7 +9,7 @@ This is a practice project. It runs on my laptop, and I wrote all the tickets my
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     form["Ticket form - React"] --> api["API - FastAPI"]
     api --> inbox[("Postgres: inbox")]
     inbox --> agent["Agent - Kubernetes<br/>CronJob"]
