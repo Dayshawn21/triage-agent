@@ -1,0 +1,50 @@
+[
+  {
+    "id": 11,
+    "type": "bug",
+    "subject": "Missing data before September 11, 2026",
+    "description": "I am looking at my licenses and notice that all the licenses that have a created date above September 11, 2026 is missing."
+  },
+  {
+    "id": 12,
+    "type": "bug",
+    "subject": "Duplicate users in the user table",
+    "description": "I am looking at the user table and notice that we have duplicates of all of the created users and users that were deleted."
+  },
+  {
+    "id": 13,
+    "type": "feature",
+    "subject": "Page showing only active users",
+    "description": "I want a page with only showing the active users because in ticket 12 I'm getting the duplicates and I'm getting active and inactive users."
+  },
+  {
+    "id": 14,
+    "type": "bug",
+    "subject": "Missing active licenses",
+    "description": "I am supposed to have 22 active licenses, but I'm only seeing 19 active licenses."
+  },
+  {
+    "id": 15,
+    "type": "bug",
+    "subject": "Panel only shows one dropdown",
+    "description": "When I open the panel, I am only getting one drop down, but I feel like I should be seeing multiple drop downs and text boxes."
+  },
+  {
+    "id": 16,
+    "type": "bug",
+    "subject": "Button not working",
+    "description": "When i click the button on the table it not working"
+  },
+  {
+    "id": 17,
+    "type": "bug",
+    "subject": "Missing Options in Code Dropdown",
+    "description": "when i got to the Code Panel I look went to the code dropdown a option for X30 is missing"
+  },
+  {
+    "id": 18,
+    "type": "bug",
+    "subject": "Where did my permit go?",
+    "description": "This morning I added three permits for a client. I went back to check on them and the permit was not there"
+  }
+]

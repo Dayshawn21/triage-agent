@@ -1,0 +1,10 @@
+.env
+.venv/
+.git/
+.vscode/
+__pycache__/
+logs/
+memory.json
+.venv*/
+data/
+review-page/

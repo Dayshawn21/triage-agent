@@ -1,0 +1,21 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f5f6f8, #16181d);
+  --card: light-dark(#ffffff, #1f2229);
+  --text: light-dark(#1d2129, #e6e8ec);
+  --muted: light-dark(#5b6472, #a2aab8);
+  --border: light-dark(#d9dde4, #363b46);
+  --accent: #1f5fbf;
+  --error: light-dark(#b3261e, #ff9d94);
+  font: 16px/1.5 system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}

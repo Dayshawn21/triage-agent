@@ -1,0 +1,124 @@
+import { useEffect, useState } from "react";
+import { confirmTicket, getAgentStatus, getTickets } from "./api";
+import NewTicket from "./NewTicket";
+import "./App.css";
+
+// The fields you can correct before confirming, and the values the API accepts.
+const FIELDS = [
+  { name: "type", label: "Type", choices: ["bug", "feature request", "working as intended", "needs human decision"] },
+  { name: "priority", label: "Priority", choices: ["normal", "emergency"] },
+  { name: "primary_owner", label: "Owner", choices: ["Dayshawn", "Maya"] },
+];
+
+function Ticket({ ticket, onConfirmed }) {
+  const { result } = ticket;
+  const id = ticket.ticket_ids[0];
+  const [fixes, setFixes] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function confirm() {
+    setSaving(true);
+    setError("");
+    try {
+      await confirmTicket(id, fixes);
+      onConfirmed(id);
+    } catch (err) {
+      setError(err.message);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="ticket">
+      <h2>
+        <span className="id">#{ticket.ticket_ids.join(", #")}</span> {ticket.subject}
+      </h2>
+      <p>{ticket.description}</p>
+
+      <div className="fields">
+        {FIELDS.map(({ name, label, choices }) => {
+          // Keep the agent's own answer in the list even if it isn't a usual choice.
+          const options = choices.includes(result[name]) ? choices : [result[name], ...choices];
+          return (
+            <label key={name}>
+              {label}
+              <select
+                value={fixes[name] ?? result[name]}
+                disabled={saving}
+                onChange={(e) => setFixes({ ...fixes, [name]: e.target.value })}
+              >
+                {options.map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
+      </div>
+
+      <h3>Why</h3>
+      <p>{result.reasoning}</p>
+
+      {result.questions?.length > 0 && (
+        <>
+          <h3>Questions for the reporter</h3>
+          <ul>
+            {result.questions.map((q) => (
+              <li key={q}>{q}</li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <button onClick={confirm} disabled={saving}>
+        {saving ? "Confirming…" : "Confirm"}
+      </button>
+      {error && <p className="error" role="alert">Could not confirm: {error}</p>}
+    </section>
+  );
+}
+
+export default function App() {
+  const [tickets, setTickets] = useState(null); // null = still loading
+  const [error, setError] = useState("");
+  const [stuck, setStuck] = useState(0);
+
+  useEffect(() => {
+    function refresh() {
+      Promise.all([getTickets(), getAgentStatus()])
+        .then(([newTickets, status]) => {
+          setTickets(newTickets);
+          setStuck(status.stuck);
+          setError("");
+        })
+        .catch((err) => setError(err.message));
+    }
+    refresh(); // once right away
+    const timer = setInterval(refresh, 60_000); // then again and again
+    return () => clearInterval(timer); // stop when the page closes
+  }, []);
+
+  function removeTicket(id) {
+    setTickets((current) => current.filter((t) => t.ticket_ids[0] !== id));
+  }
+
+  return (
+    <main>
+      <NewTicket />
+      {stuck > 0 && (
+        <p className="error" role="alert">
+          The agent may have stopped working. Tickets waiting too long: {stuck}. Ask your admin to
+          check that it's running.
+        </p>
+      )}
+      <h1>Tickets to review{tickets && `: ${tickets.length}`}</h1>
+      {error && <p className="error" role="alert">Could not refresh: {error}</p>}
+      {!tickets && !error && <p>Loading…</p>}
+      {tickets?.length === 0 && <p>All caught up. Nothing needs a review.</p>}
+      {tickets?.map((t) => (
+        <Ticket key={t.ticket_ids[0]} ticket={t} onConfirmed={removeTicket} />
+      ))}
+    </main>
+  );
+}

@@ -1,0 +1,5 @@
+[
+  {"id": 21, "type": "bug", "subject": "Export button does nothing", "description": "When I click export on the license report nothing downloads."},
+  {"id": 22, "type": "bug", "subject": "Organization name cut off", "description": "Long organization names are cut off in the table and I can't read them."},
+  {"id": 23, "type": "feature", "subject": "Filter licenses by status", "description": "I want to filter the license list by active and expired."}
+]

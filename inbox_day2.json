@@ -1,0 +1,6 @@
+[
+  {"id": 24, "type": "bug", "subject": "Export button does nothing", "description": "When I click export on the license report nothing downloads."},
+  {"id": 25, "type": "bug", "subject": "Organization name cut off", "description": "Long organization names are cut off in the table and I can't read them."},
+  {"id": 26, "type": "bug", "subject": "Wrong license count on dashboard", "description": "The dashboard says 40 licenses but the license page shows 37."},
+  {"id": 27, "type": "bug", "subject": "Can't log in after password reset", "description": "After I reset my password the login page says my password is invalid."}
+]

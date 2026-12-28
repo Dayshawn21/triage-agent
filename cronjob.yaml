@@ -1,0 +1,33 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: triage-daily
+spec:
+  schedule: "*/30 8-17 * * 1-5"        # 8:00 AM, every 30 minutes, Monday to Friday
+  timeZone: "America/Chicago"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: agent
+              image: triage-agent:v5
+              command: ["python", "triage.py", "--daily", "postgres"]
+              envFrom:
+                - secretRef:
+                    name: triage-api-key
+                - secretRef:
+                    name: triage-db
+              volumeMounts:
+                - name: storage
+                  mountPath: /app/data
+                - name: storage
+                  mountPath: /app/logs
+                  subPath: logs
+          volumes:
+            - name: storage
+              persistentVolumeClaim:
+                claimName: triage-data

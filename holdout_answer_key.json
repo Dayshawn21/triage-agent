@@ -1,0 +1,51 @@
+{
+  "11": {
+    "type": "bug",
+    "priority": "emergency",
+    "primary_owner": "Maya",
+    "note": "kept messy: title says before, summary says above"
+  },
+  "12": {
+    "type": "bug",
+    "priority": "emergency",
+    "primary_owner": "Maya",
+    "note": "corrected after review: existing duplicate and deleted records in the database (back end), not repeat clicks"
+  },
+  "13": {
+    "type": "needs human decision",
+    "priority": "n/a",
+    "primary_owner": "n/a",
+    "duplicate": "12",
+    "note": "asked as a feature, but it exists because of ticket 12; a human should review"
+  },
+  "14": {
+    "type": "bug",
+    "priority": "emergency",
+    "primary_owner": "Maya"
+  },
+  "15": {
+    "type": "needs human decision",
+    "priority": "normal",
+    "primary_owner": "n/a",
+    "note": "works as designed: the other fields appear after the first dropdown is chosen"
+  },
+  "16": {
+    "type": "bug",
+    "priority": "normal",
+    "primary_owner": "Dayshawn",
+    "note": "don't know which button, but it's on a page with a table"
+  },
+  "17": {
+    "type": "bug",
+    "priority": "normal",
+    "primary_owner": "Maya",
+    "note": "looks like missing data, so back end checks first; the cause is the page"
+  },
+  "18": {
+    "type": "bug",
+    "priority": "emergency",
+    "primary_owner": "Maya",
+    "duplicate": "4",
+    "note": "same problem as ticket 4 in different words"
+  }
+}

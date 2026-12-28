@@ -1,0 +1,63 @@
+{
+  "1": {
+    "type": "bug",
+    "priority": "emergency",
+    "primary_owner": "Dayshawn",
+    "secondary_owner": "Maya"
+  },
+  "2": {
+    "type": "feature request",
+    "priority": "normal",
+    "primary_owner": "Dayshawn"
+  },
+  "3": {
+    "type": "needs human decision",
+    "priority": "normal",
+    "primary_owner": "n/a",
+    "note": "working as designed; owner not scored"
+  },
+  "4": {
+    "type": "bug",
+    "priority": "emergency",
+    "primary_owner": "Maya"
+  },
+  "5": {
+    "type": "needs human decision",
+    "priority": "normal",
+    "primary_owner": "Dayshawn",
+    "note": "too vague to tell if it's a bug"
+  },
+  "6": {
+    "type": "bug",
+    "priority": "emergency",
+    "primary_owner": "Dayshawn",
+    "secondary_owner": "Maya",
+    "duplicate": "1",
+    "note": "exact copy of ticket 1"
+  },
+  "7": {
+    "type": "feature request",
+    "priority": "normal",
+    "primary_owner": "Maya",
+    "secondary_owner": "Dayshawn",
+    "note": "needs both; back end first because the data must exist first"
+  },
+  "8": {
+    "type": "needs human decision",
+    "priority": "normal",
+    "primary_owner": "n/a",
+    "note": "may be a permissions setting working as intended; someone needs to confirm who should see the page"
+  },
+  "9": {
+    "type": "bug",
+    "priority": "emergency",
+    "primary_owner": "Maya"
+  },
+  "10": {
+    "type": "needs human decision",
+    "priority": "emergency",
+    "primary_owner": "Maya",
+    "duplicate": "9",
+    "note": "asked as a new page, but it only exists because ticket 9 is broken"
+  }
+}

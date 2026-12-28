@@ -1,0 +1,23 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: triage-once
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: agent
+          image: triage-agent:v1
+          command: ["python", "triage.py", "--daily", "inbox_day1.json", "--memory", "data/memory.json"]
+          envFrom:
+            - secretRef:
+                name: triage-api-key
+          volumeMounts:
+            - name: storage
+              mountPath: /app/data
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: triage-data
