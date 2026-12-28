@@ -10,6 +10,11 @@ const FIELDS = [
   { name: "primary_owner", label: "Owner", choices: ["Dayshawn", "Maya"] },
 ];
 
+// For display only: the API still gets the lowercase value.
+function capitalize(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function Ticket({ ticket, onConfirmed }) {
   const { result } = ticket;
   const id = ticket.ticket_ids[0];
@@ -79,7 +84,7 @@ function Ticket({ ticket, onConfirmed }) {
                 >
                   {gaveUp && <option value="" disabled>Choose…</option>}
                   {options.map((o) => (
-                    <option key={o}>{o}</option>
+                    <option key={o} value={o}>{capitalize(o)}</option>
                   ))}
                 </select>
               </label>
