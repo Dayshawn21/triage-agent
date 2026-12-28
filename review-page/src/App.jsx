@@ -16,6 +16,9 @@ function Ticket({ ticket, onConfirmed }) {
   const [fixes, setFixes] = useState({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // When the agent gave up, a person has to choose every field before confirming.
+  const gaveUp = Boolean(result.needs_human);
+  const unchosen = gaveUp && FIELDS.some(({ name }) => !fixes[name]);
 
   async function confirm() {
     setSaving(true);
@@ -39,15 +42,16 @@ function Ticket({ ticket, onConfirmed }) {
       <div className="fields">
         {FIELDS.map(({ name, label, choices }) => {
           // Keep the agent's own answer in the list even if it isn't a usual choice.
-          const options = choices.includes(result[name]) ? choices : [result[name], ...choices];
+          const options = gaveUp || choices.includes(result[name]) ? choices : [result[name], ...choices];
           return (
             <label key={name}>
               {label}
               <select
-                value={fixes[name] ?? result[name]}
+                value={fixes[name] ?? (gaveUp ? "" : result[name])}
                 disabled={saving}
                 onChange={(e) => setFixes({ ...fixes, [name]: e.target.value })}
               >
+                {gaveUp && <option value="" disabled>Choose…</option>}
                 {options.map((o) => (
                   <option key={o}>{o}</option>
                 ))}
@@ -71,7 +75,9 @@ function Ticket({ ticket, onConfirmed }) {
         </>
       )}
 
-      <button onClick={confirm} disabled={saving}>
+      {unchosen && <p>The agent couldn't sort this ticket. Choose a type, priority and owner to confirm it.</p>}
+
+      <button onClick={confirm} disabled={saving || unchosen}>
         {saving ? "Confirming…" : "Confirm"}
       </button>
       {error && <p className="error" role="alert">Could not confirm: {error}</p>}

@@ -166,9 +166,14 @@ def too_thin(ticket):
 
 
 def needs_human(reason):
-    """What we return when the agent can't finish on its own."""
+    """What we return when the agent can't finish on its own.
+
+    It has every key check_answer requires, so a person can confirm the ticket
+    after choosing a real type, priority and owner.
+    """
     return {"type": "needs human", "priority": "n/a", "primary_owner": "n/a",
-            "duplicate": "n/a", "reasoning": reason, "needs_human": True}
+            "secondary_owner": "none", "owner_clue": "", "duplicate": "n/a",
+            "reasoning": reason, "questions": [], "user_story": "", "needs_human": True}
 
 
 # ------------------------------------------------------------------ agent loop

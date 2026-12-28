@@ -14,7 +14,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: agent
-              image: triage-agent:v5
+              image: triage-agent:v6
               command: ["python", "triage.py", "--daily", "postgres"]
               envFrom:
                 - secretRef:

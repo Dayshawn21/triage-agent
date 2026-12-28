@@ -110,6 +110,13 @@ class AgentLoopTests(unittest.TestCase):
         result = self.run_agent([("end_turn", [Block(type="text", text="not json")])] * triage.MAX_STEPS)
         self.assertTrue(result.get("needs_human"))
 
+    def test_a_person_can_confirm_a_ticket_the_agent_gave_up_on(self):
+        result = self.run_agent([("end_turn", [Block(type="text", text="not json")])] * 2)
+        self.assertTrue(result["needs_human"])
+        self.assertNotEqual(triage.check_answer(result), [])  # not without choosing real values
+        fixes = {"type": "bug", "priority": "normal", "primary_owner": "Maya"}
+        self.assertEqual(triage.check_answer({**result, **fixes}), [])
+
     def test_every_step_is_logged(self):
         self.run_agent([("tool_use", [tool_call("insert")]), ("end_turn", [text(GOOD)])])
         with open(self.log.path, encoding="utf-8") as f:

@@ -85,7 +85,6 @@ Tickets 11 to 15 started as unseen tickets. Then I changed one of their answers 
 - It runs on one laptop. If the laptop is off or asleep, the agent doesn't run.
 - The API has no login. It is not ready for real users.
 - The duplicate search only matches words, so it misses the same problem described in different words.
-- When the agent gives up on a ticket, that ticket shows on the review page but can't be confirmed there yet. The saved answer is missing fields that the API requires.
 - The automated tests cover the agent and the older JSON file memory. I tested the Postgres part by hand.
 
 ## Run it yourself
@@ -141,7 +140,7 @@ The answer shows on the page within a minute.
 ### 6. Run it on a schedule in Kubernetes
 
 ```powershell
-docker build -t triage-agent:v4 .
+docker build -t triage-agent:v6 .
 kubectl create secret generic triage-api-key --from-env-file=.env
 kubectl create secret generic triage-db --from-literal=DATABASE_URL="postgresql://postgres:localdev@host.docker.internal:6000/triage"
 kubectl apply -f pvc.yaml -f cronjob.yaml
@@ -163,7 +162,7 @@ python -m unittest test_triage.py test_memory.py
 python break_it.py all
 ```
 
-The first command runs 15 tests. The second breaks the agent in 6 ways, such as missing data, a timeout and Claude being down, and shows what it does.
+The first command runs 16 tests. The second breaks the agent in 6 ways, such as missing data, a timeout and Claude being down, and shows what it does.
 
 To score the agent against my answer key (this calls Claude and costs money):
 
