@@ -14,11 +14,13 @@ async function request(path, options) {
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     const detail = body?.detail;
-    throw new Error(
+    const error = new Error(
       Array.isArray(detail)
         ? detail.map((d) => d.msg ?? d).join("; ")
         : (detail ?? `The API returned ${res.status}`)
     );
+    error.status = res.status;
+    throw error;
   }
   return body;
 }
@@ -27,11 +29,12 @@ export function getTickets() {
   return request("/tickets");
 }
 
-export function confirmTicket(id, fixes) {
+// "shown" is the answer on screen, so the API can refuse if it changed since.
+export function confirmTicket(id, shown, fixes) {
   return request(`/tickets/${id}/confirm`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(fixes),
+    body: JSON.stringify({ shown, fixes }),
   });
 }
 

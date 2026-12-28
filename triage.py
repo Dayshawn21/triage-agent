@@ -21,7 +21,7 @@ from datetime import date, datetime
 import anthropic
 from dotenv import load_dotenv
 
-from memory import Memory
+from memory import Memory, fingerprint
 from pg_memory import PgMemory
 MODEL = "claude-sonnet-5-5"
 MAX_STEPS = 5  # guardrail: most calls to Claude allowed for one ticket
@@ -133,7 +133,7 @@ REQUIRED_KEYS = ["type", "duplicate", "priority", "primary_owner", "secondary_ow
 VALID = {
     "type": {"bug", "feature request", "working as intended", "needs human decision"},
     "priority": {"emergency", "normal"},
-    "primary_owner": {"dayshawn", "maya"},
+    "primary_owner": {"Dayshawn", "Maya"},
 }
 
 
@@ -146,9 +146,28 @@ def check_answer(answer):
     problems = [f"missing key '{k}'" for k in REQUIRED_KEYS if k not in answer]
     for key, allowed in VALID.items():
         value = str(answer.get(key, "")).strip().lower()
-        if key in answer and value not in allowed:
+        if key in answer and value not in {a.lower() for a in allowed}:
             problems.append(f"{key} must be one of {sorted(allowed)}, got '{answer[key]}'")
+    # The review page draws these two, so the wrong kind of value would break it.
+    if "reasoning" in answer and not isinstance(answer["reasoning"], str):
+        problems.append("reasoning must be text")
+    questions = answer.get("questions", [])
+    if not isinstance(questions, list) or not all(isinstance(q, str) for q in questions):
+        problems.append("questions must be a list of text")
     return problems
+
+
+def tidy_answer(answer):
+    """Return a copy with the standard spelling, e.g. "Emergency" becomes "emergency".
+
+    check_answer ignores capitals, but the review page compares exact values.
+    Only call this on an answer that passed check_answer.
+    """
+    tidy = dict(answer)
+    for key, allowed in VALID.items():
+        value = str(answer[key]).strip().lower()
+        tidy[key] = next(a for a in allowed if a.lower() == value)
+    return tidy
 
 
 def clean_ticket(ticket):
@@ -243,6 +262,7 @@ def triage(system_prompt, ticket, all_tickets, log):
         except json.JSONDecodeError:
             problems = ["reply was not valid JSON"]
         if not problems:
+            answer = tidy_answer(answer)
             log.write(tid, step, "final", answer)
             return answer
 
@@ -428,8 +448,11 @@ def run_daily(system_prompt, inbox, memory, day):
                 # Not confirmed: yesterday's answer might be wrong, so don't trust it.
                 print(f"  Seen before as ticket {seen['ticket_ids'][0]} on {seen['first_seen']}, "
                       "but never confirmed, so triaging it fresh.")
+            # Leave out copies of this same ticket. They share one saved answer, so
+            # finding one would mark the ticket as a duplicate of itself.
+            others = [t for t in all_tickets if fingerprint(t) != fingerprint(ticket)]
             try:
-                result = triage(system_prompt, ticket, all_tickets, log)
+                result = triage(system_prompt, ticket, others, log)
             except anthropic.AuthenticationError:
                 print("Claude authentication failed. Check ANTHROPIC_API_KEY. Stopping triage.")
                 break
@@ -492,10 +515,11 @@ def confirm(memory, ticket_id, fix_args, day):
     entry = memory.find_by_id(ticket_id)
     if entry is None:
         sys.exit(f"Ticket {ticket_id} isn't in memory yet. Run --daily first.")
-    problems = check_answer({**(entry["result"] or {}), **fixes})
+    result = {**(entry["result"] or {}), **fixes}
+    problems = check_answer(result)
     if problems:
         sys.exit("Not confirmed: " + "; ".join(problems))
-    memory.confirm(ticket_id, fixes, day)
+    memory.confirm(ticket_id, tidy_answer(result), day)
     memory.save()
     print(f"Ticket {ticket_id} confirmed" + (f" with fixes {fixes}." if fixes else "."))
 
@@ -521,13 +545,15 @@ def main():
     args = parser.parse_args()
     memory_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), args.memory)
 
+    # Load settings from a .env file (if there is one). This comes first because
+    # DATABASE_URL decides which memory --confirm and --daily use.
+    load_dotenv()
+
     if args.confirm is not None:
         # Confirming needs no API call.
         confirm(open_memory(memory_path), args.confirm, args.fix, args.date)
         return
 
-    # Load the API key from a .env file (if there is one) or your environment.
-    load_dotenv()
     if not os.environ.get("ANTHROPIC_API_KEY"):
         sys.exit("No ANTHROPIC_API_KEY found. Copy .env.example to .env and add your key.")
     global client

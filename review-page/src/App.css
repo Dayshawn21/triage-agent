@@ -103,6 +103,28 @@ h3 {
   margin-top: 16px;
 }
 
+.reasoning dl {
+  display: grid;
+  gap: 4px;
+  margin: 16px 0 0;
+}
+
+.reasoning dl div {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 12px;
+}
+
+.reasoning dt {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.reasoning dd {
+  margin: 0;
+  color: var(--muted);
+}
+
 .ticket footer {
   display: grid;
   gap: 12px;

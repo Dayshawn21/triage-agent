@@ -12,7 +12,7 @@ from unittest import mock
 
 import triage
 from memory import Memory, fingerprint
-from test_triage import GOOD, FakeClaude, text
+from test_triage import GOOD, FakeClaude, text, tool_call
 
 T21 = {"id": 21, "type": "bug", "subject": "Export button does nothing", "description": "Nothing downloads."}
 T24 = {**T21, "id": 24}  # the same ticket coming in again under a new ID
@@ -31,6 +31,11 @@ class MemoryTests(unittest.TestCase):
         messy = {**T21, "subject": "EXPORT button does nothing!!"}
         self.assertEqual(fingerprint(T21), fingerprint(messy))
         self.assertNotEqual(fingerprint(T21), fingerprint(T30))
+
+    def test_other_alphabets_get_their_own_fingerprint(self):
+        texts = ["保存できない", "Не работает", "🔥", "😀"]
+        prints = {fingerprint({"subject": t, "description": ""}) for t in texts}
+        self.assertEqual(len(prints), len(texts))
 
     def test_memory_survives_save_and_load(self):
         m = Memory(self.path)
@@ -80,6 +85,25 @@ class MemoryTests(unittest.TestCase):
         self.assertIn("never confirmed, so triaging it fresh", out)
         self.assertIn("answer changed since last time on: priority", out)
         self.assertEqual(m.lookup(T24)["result"]["priority"], "normal")
+
+    def test_repeat_on_a_later_day_does_not_find_itself(self):
+        m = Memory(self.path)
+        m.remember(T21, GOOD, "2026-12-16")
+        self.run_daily(m, [T24], replies=[("tool_use", [tool_call("export button")]),
+                                          ("end_turn", [text(GOOD)])])
+        found = triage.client.sent[1][2]["content"][0]["content"]
+        self.assertEqual(found, "No matching tickets found.")
+
+    def test_confirm_uses_the_database_url_from_the_env_file(self):
+        def fake_load_dotenv():
+            os.environ["DATABASE_URL"] = "from-env-file"
+
+        with mock.patch.dict(os.environ), mock.patch("sys.argv", ["triage.py", "--confirm", "21"]), \
+                mock.patch.object(triage, "load_dotenv", fake_load_dotenv), \
+                mock.patch.object(triage, "PgMemory") as pg, mock.patch.object(triage, "confirm"):
+            os.environ.pop("DATABASE_URL", None)
+            triage.main()
+        pg.assert_called_once_with("from-env-file")
 
     def test_confirm_rejects_bad_fix(self):
         m = Memory(self.path)

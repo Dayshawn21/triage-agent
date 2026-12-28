@@ -27,6 +27,8 @@ export default function NewTicket() {
       setSubmitId(crypto.randomUUID()); // the next ticket needs its own id
     } catch (err) {
       setError(err.message);
+      // The first try was saved without the latest edits, so this version needs its own id.
+      if (err.status === 409) setSubmitId(crypto.randomUUID());
     } finally {
       setSaving(false);
     }
@@ -44,11 +46,19 @@ export default function NewTicket() {
       </label>
       <label>
         Subject
-        <input name="subject" value={form.subject} disabled={saving} onChange={update} required />
+        <input name="subject" value={form.subject} disabled={saving} onChange={update} maxLength={200} required />
       </label>
       <label>
         Description
-        <textarea name="description" rows="4" value={form.description} disabled={saving} onChange={update} required />
+        <textarea
+          name="description"
+          rows="4"
+          value={form.description}
+          disabled={saving}
+          onChange={update}
+          maxLength={10000}
+          required
+        />
       </label>
       <button disabled={saving}>{saving ? "Submitting…" : "Submit ticket"}</button>
       {savedId !== null && (

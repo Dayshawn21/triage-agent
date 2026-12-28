@@ -1,24 +1,46 @@
 import os
 from datetime import date
+from typing import Literal
 
 import psycopg
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from triage import check_answer
+from triage import check_answer, tidy_answer
+
+PAGE_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 app = FastAPI()
+
+
+@app.middleware("http")
+async def only_our_page_can_change_things(request, call_next):
+    """CORS stops other websites from reading replies, but not from sending requests.
+
+    Browsers put the sending website in the Origin header, so refuse any other one.
+    """
+    origin = request.headers.get("origin")
+    if request.method != "GET" and origin and origin not in PAGE_ORIGINS:
+        return JSONResponse({"detail": "Requests from this website aren't allowed"}, status_code=403)
+    return await call_next(request)
+
+
 # Browsers block a page on one address from reading an API on another unless the
 # API allows it. This allows the React page (npm run dev).
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=PAGE_ORIGINS,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+# Only answer to this computer's own names, so another website can't point its
+# address here and read the tickets.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 DATABASE_URL = os.environ.get(
     "DATABASE_URL", "postgresql://postgres:localdev@127.0.0.1:6000/triage")
 
@@ -34,31 +56,54 @@ def list_tickets():
             "SELECT * FROM tickets WHERE confirmed = false ORDER BY ticket_ids").fetchall()
 
 
+class Fixes(BaseModel):
+    """The only fields a person can correct."""
+    model_config = ConfigDict(extra="forbid")
+    type: str | None = None
+    priority: str | None = None
+    primary_owner: str | None = None
+
+
+class Confirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    shown: dict  # the answer that was on the person's screen
+    fixes: Fixes
+
+
 @app.post("/tickets/{ticket_id}/confirm")
-def confirm_ticket(ticket_id: int, fixes: dict[str, str] = {}):
+def confirm_ticket(ticket_id: int, confirmation: Confirmation):
     with connect() as conn:
         # FOR UPDATE locks this one row, so the agent can't change it halfway through.
         row = conn.execute(
-            "SELECT result FROM tickets WHERE %s = ANY(ticket_ids) FOR UPDATE",
+            "SELECT result, confirmed FROM tickets WHERE %s = ANY(ticket_ids) FOR UPDATE",
             (ticket_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Ticket not found")
-        result = {**(row["result"] or {}), **fixes}
+        if row["confirmed"]:
+            raise HTTPException(status_code=409, detail="Someone already confirmed this ticket.")
+        if row["result"] != confirmation.shown:
+            raise HTTPException(
+                status_code=409,
+                detail="The agent changed this answer after you opened it. "
+                       "Check the new answer, then confirm again.")
+        result = {**row["result"], **confirmation.fixes.model_dump(exclude_none=True)}
         problems = check_answer(result)
         if problems:
             raise HTTPException(status_code=400, detail=problems)
         return conn.execute(
             """UPDATE tickets SET result = %s, confirmed = true, confirmed_on = %s
                WHERE %s = ANY(ticket_ids) RETURNING *""",
-            (Jsonb(result), date.today(), ticket_id)).fetchone()
+            (Jsonb(tidy_answer(result)), date.today(), ticket_id)).fetchone()
+
 
 class NewTicket(BaseModel):
     # Remove extra spaces first, so "   " counts as empty.
     model_config = ConfigDict(str_strip_whitespace=True)
-    submit_id: str = Field(min_length=1)
-    type: str = Field(min_length=1)
-    subject: str = Field(min_length=1)
-    description: str = Field(min_length=1)
+    # The limits keep one huge ticket from costing a lot or blocking the agent.
+    submit_id: str = Field(min_length=1, max_length=100)
+    type: Literal["bug", "feature"]
+    subject: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=10_000)
 
 
 @app.post("/inbox", status_code=201)
@@ -69,9 +114,16 @@ def create_ticket(ticket: NewTicket):
                VALUES (%s, %s, %s, %s)
                ON CONFLICT (submit_id) DO NOTHING""",
             (ticket.submit_id, ticket.type, ticket.subject, ticket.description))
-        return conn.execute(
-            "SELECT id, status FROM inbox WHERE submit_id = %s",
+        saved = conn.execute(
+            "SELECT id, status, type, subject, description FROM inbox WHERE submit_id = %s",
             (ticket.submit_id,)).fetchone()
+        # An earlier try was saved, but the person changed the text before retrying.
+        if any(saved[f] != getattr(ticket, f) for f in ("type", "subject", "description")):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Your first try was already saved as ticket #{saved['id']}, without your "
+                       "latest changes. To send this version as a separate ticket, submit again.")
+        return {"id": saved["id"], "status": saved["status"]}
 
 
 @app.get("/agent-status")

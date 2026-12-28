@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { confirmTicket, getAgentStatus, getTickets } from "./api";
 import NewTicket from "./NewTicket";
 import "./App.css";
@@ -15,7 +15,15 @@ function capitalize(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function Ticket({ ticket, onConfirmed }) {
+// The rest of the answer. Confirming approves these too, so they have to be visible.
+const DETAILS = [
+  { name: "duplicate", label: "Duplicate of" },
+  { name: "secondary_owner", label: "Second owner" },
+  { name: "owner_clue", label: "Owner clue" },
+  { name: "user_story", label: "User story" },
+];
+
+function Ticket({ ticket, onConfirmed, onOutdated }) {
   const { result } = ticket;
   const id = ticket.ticket_ids[0];
   const [fixes, setFixes] = useState({});
@@ -29,14 +37,16 @@ function Ticket({ ticket, onConfirmed }) {
     setSaving(true);
     setError("");
     try {
-      await confirmTicket(id, fixes);
+      await confirmTicket(id, result, fixes);
       onConfirmed(id);
     } catch (err) {
       setError(err.message);
       setSaving(false);
+      if (err.status === 409) onOutdated(); // the saved answer changed, so load it
     }
   }
 
+  const details = gaveUp ? [] : DETAILS.filter(({ name }) => result[name]);
   const emergency = (fixes.priority ?? result.priority) === "emergency";
 
   return (
@@ -63,6 +73,17 @@ function Ticket({ ticket, onConfirmed }) {
               ))}
             </ul>
           </>
+        )}
+
+        {details.length > 0 && (
+          <dl>
+            {details.map(({ name, label }) => (
+              <div key={name}>
+                <dt>{label}</dt>
+                <dd>{capitalize(String(result[name]))}</dd>
+              </div>
+            ))}
+          </dl>
         )}
       </div>
 
@@ -105,20 +126,21 @@ export default function App() {
   const [error, setError] = useState("");
   const [stuck, setStuck] = useState(0);
 
+  const refresh = useCallback(() => {
+    Promise.all([getTickets(), getAgentStatus()])
+      .then(([newTickets, status]) => {
+        setTickets(newTickets);
+        setStuck(status.stuck);
+        setError("");
+      })
+      .catch((err) => setError(err.message));
+  }, []);
+
   useEffect(() => {
-    function refresh() {
-      Promise.all([getTickets(), getAgentStatus()])
-        .then(([newTickets, status]) => {
-          setTickets(newTickets);
-          setStuck(status.stuck);
-          setError("");
-        })
-        .catch((err) => setError(err.message));
-    }
     refresh(); // once right away
     const timer = setInterval(refresh, 60_000); // then again and again
     return () => clearInterval(timer); // stop when the page closes
-  }, []);
+  }, [refresh]);
 
   function removeTicket(id) {
     setTickets((current) => current.filter((t) => t.ticket_ids[0] !== id));
@@ -146,7 +168,7 @@ export default function App() {
           </div>
         )}
         {tickets?.map((t) => (
-          <Ticket key={t.ticket_ids[0]} ticket={t} onConfirmed={removeTicket} />
+          <Ticket key={t.ticket_ids[0]} ticket={t} onConfirmed={removeTicket} onOutdated={refresh} />
         ))}
       </div>
       <NewTicket />

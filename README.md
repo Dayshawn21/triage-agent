@@ -140,7 +140,7 @@ The answer shows on the page within a minute.
 ### 6. Run it on a schedule in Kubernetes
 
 ```powershell
-docker build -t triage-agent:v6 .
+docker build -t triage-agent:v7 .
 kubectl create secret generic triage-api-key --from-env-file=.env
 kubectl create secret generic triage-db --from-literal=DATABASE_URL="postgresql://postgres:localdev@host.docker.internal:6000/triage"
 kubectl apply -f pvc.yaml -f cronjob.yaml
@@ -162,7 +162,7 @@ python -m unittest test_triage.py test_memory.py
 python break_it.py all
 ```
 
-The first command runs 16 tests. The second breaks the agent in 6 ways, such as missing data, a timeout and Claude being down, and shows what it does.
+The first command runs 21 tests. The second breaks the agent in 6 ways, such as missing data, a timeout and Claude being down, and shows what it does.
 
 To score the agent against my answer key (this calls Claude and costs money):
 

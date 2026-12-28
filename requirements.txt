@@ -1,5 +1,5 @@
-anthropic
-python-dotenv
-fastapi
-uvicorn
-psycopg[binary]
+anthropic==2.21.0
+python-dotenv==1.2.4
+fastapi==0.168.5
+uvicorn==0.58.0
+psycopg[binary]==3.3.11

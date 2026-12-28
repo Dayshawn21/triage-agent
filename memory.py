@@ -23,13 +23,16 @@ the mistake every day, so unconfirmed tickets are triaged fresh.
 import hashlib
 import json
 import os
-import re
+import unicodedata
 
 
 def fingerprint(ticket):
     """Same subject + description (ignoring case and punctuation) = same ticket."""
-    text = f"{ticket['subject']} {ticket['description']}".lower()
-    text = re.sub(r"[^a-z0-9]+", " ", text).strip()
+    raw = unicodedata.normalize("NFC", f"{ticket['subject']} {ticket['description']}".lower())
+    # Keep letters (L), accent marks (M) and numbers (N) from every language.
+    kept = "".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in raw)
+    # If nothing is left (only emoji, for example), compare the text as it is.
+    text = " ".join(kept.split()) or raw.strip()
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
 
 

@@ -117,6 +117,19 @@ class AgentLoopTests(unittest.TestCase):
         fixes = {"type": "bug", "priority": "normal", "primary_owner": "Maya"}
         self.assertEqual(triage.check_answer({**result, **fixes}), [])
 
+    def test_questions_must_be_a_list(self):
+        # Text here once would have blanked the whole review page.
+        result = self.run_agent([("end_turn", [text({**GOOD, "questions": "Which page?"})]),
+                                 ("end_turn", [text(GOOD)])])
+        self.assertEqual(result["questions"], [])
+        self.assertIn("questions must be a list", triage.client.sent[1][-1]["content"])
+
+    def test_answers_are_saved_with_the_standard_spelling(self):
+        result = self.run_agent([("end_turn", [text({**GOOD, "type": "Bug", "priority": "Emergency",
+                                                    "primary_owner": "maya"})])])
+        self.assertEqual((result["type"], result["priority"], result["primary_owner"]),
+                         ("bug", "emergency", "Maya"))
+
     def test_every_step_is_logged(self):
         self.run_agent([("tool_use", [tool_call("insert")]), ("end_turn", [text(GOOD)])])
         with open(self.log.path, encoding="utf-8") as f:
