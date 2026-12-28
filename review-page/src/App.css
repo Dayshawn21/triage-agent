@@ -1,111 +1,303 @@
+/* Tickets first, with the new ticket form beside them when there is room. */
 main {
-  max-width: 760px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 32px;
+  align-items: start;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 32px 16px;
+  padding: 40px 24px 64px;
+}
+
+.queue {
+  display: grid;
+  gap: 16px;
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
 }
 
 h1 {
-  margin: 0 0 24px;
-  font-size: 1.6rem;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
 }
 
-.ticket {
-  margin-bottom: 20px;
-  padding: 20px;
+h2 {
+  font-size: 1.125rem;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+h3 {
+  font-size: 0.875rem;
+}
+
+.card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
   overflow-wrap: anywhere;
 }
 
+/* One ticket */
+.ticket header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 20px 0;
+}
+
 .ticket h2 {
-  margin: 0;
-  font-size: 1.2rem;
-}
-
-.ticket h3 {
-  margin: 16px 0 4px;
-  font-size: 0.9rem;
-  color: var(--muted);
-}
-
-.ticket p,
-.ticket ul {
-  margin: 4px 0;
-}
-
-.ticket ul {
-  padding-left: 20px;
+  flex: 1;
 }
 
 .id {
   color: var(--muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
-.fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 16px;
+.description,
+.reasoning {
+  max-width: 72ch;
+  padding: 0 20px;
 }
 
-.fields label {
-  display: grid;
-  gap: 4px;
-  font-size: 0.9rem;
+.description {
+  margin-top: 6px;
+}
+
+.reasoning {
+  margin: 20px 0;
+  font-size: 0.9375rem;
+}
+
+.reasoning p,
+.reasoning ul {
+  margin-top: 4px;
   color: var(--muted);
 }
 
-select,
-button {
-  padding: 8px 12px;
-  font: inherit;
+.reasoning ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+}
+
+.reasoning * + h3 {
+  margin-top: 16px;
+}
+
+.ticket footer {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px;
+  background: var(--inset);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 9px 9px;
+}
+
+.decision {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.hint {
+  font-size: 0.9375rem;
+}
+
+.tag {
+  flex: none;
+  padding: 2px 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
   border-radius: 6px;
 }
 
-select {
+.tag-danger {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.tag-warning {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+
+/* New ticket form */
+.new-ticket {
+  position: sticky;
+  top: 24px;
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  scroll-margin-top: 16px;
+}
+
+/* Form controls */
+label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+input,
+select,
+textarea,
+button {
+  min-height: 40px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 1rem;
+  border-radius: 6px;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  font-weight: 400;
   color: var(--text);
-  background: var(--card);
-  border: 1px solid var(--border);
+  background: var(--field);
+  border: 1px solid var(--field-border);
+  transition: border-color 150ms ease-out;
+}
+
+textarea {
+  min-height: 112px;
+  resize: vertical;
+}
+
+:is(input, select, textarea):hover:enabled {
+  border-color: var(--text);
 }
 
 button {
-  margin-top: 16px;
+  padding-inline: 20px;
+  font-weight: 600;
   color: #fff;
   background: var(--accent);
-  border: 0;
+  border: 1px solid transparent;
   cursor: pointer;
+  transition: background-color 150ms ease-out;
+}
+
+button:hover:enabled {
+  background: var(--accent-hover);
+}
+
+button:active:enabled {
+  transform: translateY(1px);
 }
 
 button:disabled {
+  color: var(--muted);
+  background: transparent;
+  border-color: var(--border);
+  cursor: not-allowed;
+}
+
+:is(input, select, textarea):disabled {
   opacity: 0.6;
-  cursor: default;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
-.error {
-  color: var(--error);
+.jump {
+  display: none;
+  padding: 10px 0;
+  font-weight: 600;
+  color: var(--focus);
+  text-underline-offset: 3px;
 }
 
-.new-ticket label {
+/* Messages */
+.notice {
+  padding: 12px 16px;
+  font-size: 0.9375rem;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.notice-danger {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.notice-success {
+  color: var(--success);
+  background: var(--success-bg);
+}
+
+.empty {
   display: grid;
   gap: 4px;
-  margin-top: 12px;
-  font-size: 0.9rem;
+  padding: 32px 20px;
   color: var(--muted);
 }
 
-.new-ticket input,
-.new-ticket textarea {
-  width: 100%;
-  padding: 8px 12px;
-  font: inherit;
+.empty strong {
   color: var(--text);
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+}
+
+/* Not enough room for two columns: tickets, then the form. */
+@media (max-width: 1080px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 24px 16px 48px;
+  }
+
+  .new-ticket {
+    position: static;
+  }
+
+  .jump {
+    display: block;
+  }
+}
+
+@media (max-width: 720px) {
+  .decision {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .decision label:first-child,
+  .decision button {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (pointer: coarse) {
+  input,
+  select,
+  button {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
 }

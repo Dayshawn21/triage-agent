@@ -33,7 +33,7 @@ export default function NewTicket() {
   }
 
   return (
-    <form className="ticket new-ticket" onSubmit={submit}>
+    <form id="new-ticket" className="card new-ticket" onSubmit={submit}>
       <h2>New ticket</h2>
       <label>
         Type
@@ -51,8 +51,12 @@ export default function NewTicket() {
         <textarea name="description" rows="4" value={form.description} disabled={saving} onChange={update} required />
       </label>
       <button disabled={saving}>{saving ? "Submitting…" : "Submit ticket"}</button>
-      {savedId !== null && <p role="status">Ticket #{savedId} submitted.</p>}
-      {error && <p className="error" role="alert">Could not submit: {error}</p>}
+      {savedId !== null && (
+        <p className="notice notice-success" role="status">
+          Ticket #{savedId} submitted. It will show up for review after the agent sorts it.
+        </p>
+      )}
+      {error && <p className="notice notice-danger" role="alert">Could not submit: {error}</p>}
     </form>
   );
 }

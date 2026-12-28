@@ -1,19 +1,36 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f5f6f8, #16181d);
-  --card: light-dark(#ffffff, #1f2229);
-  --text: light-dark(#1d2129, #e6e8ec);
-  --muted: light-dark(#5b6472, #a2aab8);
-  --border: light-dark(#d9dde4, #363b46);
+  --bg: light-dark(#f3f5f8, #14161b);
+  --card: light-dark(#ffffff, #1d2027);
+  --inset: light-dark(#f7f9fb, #191c22);
+  --field: light-dark(#ffffff, #14161b);
+  --text: light-dark(#1a1f29, #e8eaee);
+  --muted: light-dark(#566072, #a5adbb);
+  --border: light-dark(#dce1e8, #323743);
+  --field-border: light-dark(#8791a1, #6b7485);
   --accent: #1f5fbf;
-  --error: light-dark(#b3261e, #ff9d94);
+  --accent-hover: light-dark(#184c9a, #2a6fd6);
+  --focus: light-dark(#1f5fbf, #8ab4f8);
+  --danger: light-dark(#9f1f18, #ffaca4);
+  --danger-bg: light-dark(#fdecea, #3a1f1f);
+  --warning: light-dark(#7a4b00, #f5c876);
+  --warning-bg: light-dark(#fdf1d8, #362b16);
+  --success: light-dark(#17603a, #8fd9ae);
+  --success-bg: light-dark(#e5f5ec, #18301f);
   font: 16px/1.5 system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
+  accent-color: var(--accent);
+  caret-color: var(--focus);
 }
 
 * {
   box-sizing: border-box;
+}
+
+::selection {
+  color: #fff;
+  background: var(--accent);
 }
 
 body {

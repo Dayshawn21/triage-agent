@@ -2,7 +2,7 @@
 
 This app sorts bug reports and feature requests for a web app team. Someone fills in a form. An AI agent decides what kind of ticket it is, how urgent it is, and who should own it. A supervisor then confirms or corrects the answer.
 
-![The review page: a ticket form above a ticket the agent sorted, with its reasoning and a Confirm button](docs/review-page.png)
+![The review page: a ticket the agent sorted, with its reasoning and a Confirm button, beside the new ticket form](docs/review-page.png)
 
 This is a practice project. It runs on my laptop, and I wrote all the tickets myself. I built it to learn how to take an AI agent from a script to something that runs on a schedule, handles failures, and keeps a person in charge.
 
