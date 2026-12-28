@@ -2,9 +2,13 @@
 
 This app sorts bug reports and feature requests for a web app team. Someone fills in a form. An AI agent decides what kind of ticket it is, how urgent it is, and who should own it. A supervisor then confirms or corrects the answer.
 
+**[Try the live demo](https://triage-review.onrender.com)**. It uses made-up tickets and needs no login. The first load can take about a minute.
+
 ![The review page: a ticket the agent sorted, with its reasoning and a Confirm button, beside the new ticket form](docs/review-page.png)
 
-This is a practice project. It runs on my laptop, and I wrote all the tickets myself. I built it to learn how to take an AI agent from a script to something that runs on a schedule, handles failures, and keeps a person in charge.
+This is a practice project. It runs on Kubernetes on my laptop, with a public demo on Render. I wrote the sample tickets and all the test tickets myself. I built it to learn how to take an AI agent from a script to something that runs on a schedule, handles failures, and keeps a person in charge.
+
+**[Try the live demo](https://triage-review.onrender.com)**. It has no login. If nobody has used it for a while, it takes about a minute to wake up. The agent sorts new tickets every 30 minutes, and the demo resets every night.
 
 ## How it works
 
@@ -24,6 +28,8 @@ flowchart TD
 3. The agent sends each open ticket to Claude with my triage rules. Claude can search the other tickets for duplicates. That search is its only tool, and it is read-only.
 4. The agent checks Claude's answer, saves it in the tickets table, and then marks the inbox ticket done.
 5. The supervisor sees the answer on the review page, fixes the type, priority or owner if needed, and confirms it.
+
+This describes the version on my laptop. The live demo runs the same code, but a Render cron job starts the agent every 30 minutes, every day.
 
 For each ticket, the agent gives:
 
@@ -82,8 +88,8 @@ Tickets 11 to 15 started as unseen tickets. Then I changed one of their answers 
 
 ## Known limits
 
-- It runs on one laptop. If the laptop is off or asleep, the agent doesn't run.
-- The API has no login. It is not ready for real users.
+- The Kubernetes version runs on one laptop. If the laptop is off or asleep, that agent doesn't run. The live demo doesn't depend on it.
+- The API has no login, so anyone can confirm a ticket. The demo has a daily limit and a nightly reset, but the app is not ready for real users.
 - The duplicate search only matches words, so it misses the same problem described in different words.
 - The automated tests cover the agent and the older JSON file memory. I tested the Postgres part by hand.
 
@@ -164,7 +170,7 @@ kubectl logs -f job/test-run
 The agent runs every 30 minutes, every day, so visitors on evenings and weekends get an answer too.
 
 1. In your Claude account, set a monthly spending limit and create a separate API key for the demo.
-2. On [Neon](https://neon.com), create a free Postgres project in an Ohio region. Copy its connection string.
+2. On [Neon](https://neon.com), create a free Postgres project in an Ohio region. Copy its connection string, with connection pooling turned off.
 3. On [Render](https://render.com), choose New, then Blueprint, and pick this repo. Paste the connection string and API key when it asks.
 4. When all three services are ready, open `triage-agent` in Render and click Trigger Run. This creates the tables and adds the samples.
 5. Open the `triage-review` address. If the API was asleep, it takes about a minute to load.
