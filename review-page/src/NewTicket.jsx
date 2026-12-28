@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createTicket } from "./api";
+import { createTicket, DEMO } from "./api";
 
 const EMPTY = { type: "bug", subject: "", description: "" };
 
@@ -56,14 +56,16 @@ export default function NewTicket() {
           value={form.description}
           disabled={saving}
           onChange={update}
-          maxLength={10000}
+          maxLength={DEMO ? 1000 : 10000}
           required
         />
       </label>
       <button disabled={saving}>{saving ? "Submitting…" : "Submit ticket"}</button>
       {savedId !== null && (
         <p className="notice notice-success" role="status">
-          Ticket #{savedId} submitted. It will show up for review after the agent sorts it.
+          Ticket #{savedId} submitted. {DEMO
+            ? "The agent runs every 30 minutes, so check back soon to see its answer."
+            : "It will show up for review after the agent sorts it."}
         </p>
       )}
       {error && <p className="notice notice-danger" role="alert">Could not submit: {error}</p>}

@@ -153,6 +153,24 @@ kubectl create job test-run --from=cronjob/triage-daily
 kubectl logs -f job/test-run
 ```
 
+## Put the demo online
+
+`render.yaml` sets up a public demo on Render, with the database on Neon. The demo has no login, so it has its own limits:
+
+- Visitors can send 20 tickets a day in total, with up to 1,000 characters in each description.
+- The first run after midnight Central clears visitors' tickets and puts the sample tickets back.
+- If someone confirms every ticket, a button brings the samples back.
+
+The agent runs every 30 minutes, every day, so visitors on evenings and weekends get an answer too.
+
+1. In your Claude account, set a monthly spending limit and create a separate API key for the demo.
+2. On [Neon](https://neon.com), create a free Postgres project in an Ohio region. Copy its connection string.
+3. On [Render](https://render.com), choose New, then Blueprint, and pick this repo. Paste the connection string and API key when it asks.
+4. When all three services are ready, open `triage-agent` in Render and click Trigger Run. This creates the tables and adds the samples.
+5. Open the `triage-review` address. If the API was asleep, it takes about a minute to load.
+
+Never use a database you care about for the demo, because the reset deletes its tickets.
+
 ## Tests
 
 These use a fake Claude, so they need no API key and cost nothing.
@@ -182,6 +200,8 @@ python triage.py --holdout --runs 3
 | `api.py` | The API for the form and the review page |
 | `review-page/` | The React form and review page |
 | `schema.sql`, `inbox.sql` | The database tables |
+| `demo.py`, `demo_tickets.json` | The demo's daily reset and sample tickets |
+| `render.yaml` | Sets up the public demo on Render |
 | `compose.yaml` | Runs Postgres in Docker |
 | `Dockerfile`, `cronjob.yaml`, `pvc.yaml` | Run the agent in Kubernetes |
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { confirmTicket, getAgentStatus, getTickets } from "./api";
+import { confirmTicket, DEMO, getAgentStatus, getTickets, restoreSamples } from "./api";
 import NewTicket from "./NewTicket";
 import "./App.css";
 
@@ -121,10 +121,17 @@ function Ticket({ ticket, onConfirmed, onOutdated }) {
   );
 }
 
+// The demo's free server sleeps when nobody uses it, and takes about a minute to start.
+const WAKE_TRIES = 24;
+const WAKE_WAIT = 5_000;
+
 export default function App() {
   const [tickets, setTickets] = useState(null); // null = still loading
   const [error, setError] = useState("");
   const [stuck, setStuck] = useState(0);
+  const [wakeTries, setWakeTries] = useState(DEMO ? WAKE_TRIES : 0);
+  const [restoring, setRestoring] = useState(false);
+  const waking = !tickets && wakeTries > 0;
 
   const refresh = useCallback(() => {
     Promise.all([getTickets(), getAgentStatus()])
@@ -142,6 +149,29 @@ export default function App() {
     return () => clearInterval(timer); // stop when the page closes
   }, [refresh]);
 
+  // While the demo wakes up, try again soon and don't show an error yet.
+  useEffect(() => {
+    if (!waking || !error) return;
+    const timer = setTimeout(() => {
+      setWakeTries((n) => n - 1);
+      setError("");
+      refresh();
+    }, WAKE_WAIT);
+    return () => clearTimeout(timer);
+  }, [waking, error, refresh]);
+
+  async function bringBackSamples() {
+    setRestoring(true);
+    try {
+      await restoreSamples();
+      refresh();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRestoring(false);
+    }
+  }
+
   function removeTicket(id) {
     setTickets((current) => current.filter((t) => t.ticket_ids[0] !== id));
   }
@@ -153,18 +183,37 @@ export default function App() {
           <h1>Tickets to review{tickets && `: ${tickets.length}`}</h1>
           <a className="jump" href="#new-ticket">New ticket</a>
         </div>
+        {DEMO && (
+          <p className="notice notice-info">
+            This is a demo with made-up tickets. An AI agent sorted them, and you decide if it got
+            them right. Try confirming one, or send your own. Other visitors can see what you send,
+            so leave out anything private. The demo resets every night.{" "}
+            <a href="https://github.com/Dayshawn21/triage-agent">See how it works</a>
+          </p>
+        )}
         {stuck > 0 && (
           <p className="notice notice-danger" role="alert">
             The agent may have stopped working. Tickets waiting too long: {stuck}. Ask your admin to
             check that it's running.
           </p>
         )}
-        {error && <p className="notice notice-danger" role="alert">Could not refresh: {error}</p>}
-        {!tickets && !error && <p className="card empty">Loading tickets…</p>}
+        {error && !waking && (
+          <p className="notice notice-danger" role="alert">Could not refresh: {error}</p>
+        )}
+        {!tickets && (waking || !error) && (
+          <p className="card empty" role="status">
+            {DEMO ? "Waking up the demo. This can take about a minute…" : "Loading tickets…"}
+          </p>
+        )}
         {tickets?.length === 0 && (
           <div className="card empty">
             <p><strong>All caught up. Nothing needs a review.</strong></p>
             <p>New tickets show up here after the agent sorts them.</p>
+            {DEMO && (
+              <button onClick={bringBackSamples} disabled={restoring}>
+                {restoring ? "Bringing them back…" : "Bring back the sample tickets"}
+              </button>
+            )}
           </div>
         )}
         {tickets?.map((t) => (

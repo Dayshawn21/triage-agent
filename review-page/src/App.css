@@ -267,6 +267,16 @@ button:disabled {
   background: var(--danger-bg);
 }
 
+.notice-info {
+  color: var(--text);
+  background: var(--inset);
+  border: 1px solid var(--border);
+}
+
+.notice-info a {
+  color: var(--focus);
+}
+
 .notice-success {
   color: var(--success);
   background: var(--success-bg);
@@ -277,6 +287,11 @@ button:disabled {
   gap: 4px;
   padding: 32px 20px;
   color: var(--muted);
+}
+
+.empty button {
+  justify-self: start;
+  margin-top: 12px;
 }
 
 .empty strong {

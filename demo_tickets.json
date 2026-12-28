@@ -1,0 +1,156 @@
+[
+  {
+    "ticket_ids": [
+      1,
+      6
+    ],
+    "subject": "Save button isn't working properly",
+    "description": "I'm going to save organization, nothing is happening. The page doesn't change. It's not giving me an alert to say my organization has been saved. I clicked it multiple times and nothing happened. Then I went to the list and noticed it saved it multiple times.",
+    "result": {
+      "type": "bug",
+      "duplicate": "none",
+      "priority": "emergency",
+      "primary_owner": "Dayshawn",
+      "secondary_owner": "none",
+      "owner_clue": "The page gives no feedback after Save, and repeated clicks created more records. That points to a front end problem: no confirmation or disabled state, so each click submits again.",
+      "reasoning": "Clicking Save shows no change or confirmation, and the reporter's repeated clicks created several copies of the same organization. That is a broken save flow that creates duplicate records, so it is an emergency. Ticket 6 has identical text but a higher id, so this ticket is the original.",
+      "questions": [
+        "Which page or form were you saving the organization from?",
+        "How many duplicate organizations appeared, and did their data match exactly?",
+        "Did the first click create a record right away, or only after you clicked more than once?"
+      ],
+      "user_story": ""
+    }
+  },
+  {
+    "ticket_ids": [
+      2
+    ],
+    "subject": "Sort organization table",
+    "description": "I want a feature that allows me to sort all of my fields in my organizational table.",
+    "result": {
+      "type": "feature request",
+      "duplicate": "none",
+      "priority": "normal",
+      "primary_owner": "Dayshawn",
+      "secondary_owner": "none",
+      "owner_clue": "Sorting table columns is a page/UI behavior. It is a guess that the table can sort from data already loaded; if sorting needs to happen server-side across paged results, Maya would be needed too.",
+      "reasoning": "The reporter wants to sort every field in the organization table, and the ticket doesn't describe anything broken. No open ticket covers sorting. The related tickets (1, 4, 6) are about saving and missing licenses.",
+      "questions": [
+        "Should sorting work in both ascending and descending order, and should it apply to every column?",
+        "Does the table have many records split across pages, so that sorting must cover all records and not just the visible page?"
+      ],
+      "user_story": "As an organization user, I want to sort the organization table by any field so that I can find and compare records quickly."
+    }
+  },
+  {
+    "ticket_ids": [
+      4
+    ],
+    "subject": "New licenses not showing",
+    "description": "I went to the license page and I didn't see newly entered licenses that I created from the organization page.",
+    "result": {
+      "type": "bug",
+      "duplicate": "none",
+      "priority": "emergency",
+      "primary_owner": "Maya",
+      "secondary_owner": "none",
+      "owner_clue": "Saved records don't show up on the license page. Missing data points to the back end.",
+      "reasoning": "Licenses created from the organization page do not appear on the license page. This looks like a data problem: either the records aren't being saved or the license list query doesn't return them. That counts as an emergency because saved data isn't loading or showing up. No open ticket describes the same problem.",
+      "questions": [
+        "Do the new licenses appear on the organization page after you create them, and do they show up on the license page after a refresh or after you log out and back in?",
+        "Did you see a success or error message when you saved the license, and which organization did you create it under?",
+        "Do older licenses show up on the license page, or is the page empty or filtered in some way?"
+      ],
+      "user_story": ""
+    }
+  },
+  {
+    "ticket_ids": [
+      5
+    ],
+    "subject": "It's broken",
+    "description": "I'm going to this page. The insert page. Screenshot. And the page is not working. It's not doing anything that I want it to do.",
+    "result": {
+      "type": "needs human decision",
+      "duplicate": "none",
+      "priority": "normal",
+      "primary_owner": "Dayshawn",
+      "secondary_owner": "none",
+      "owner_clue": "No clue about the cause. The report only says a page isn't working, so this is a guess. Dayshawn is the default because problems usually show up on the page first.",
+      "reasoning": "The ticket is too vague to tell whether this is a bug. It doesn't say what the reporter expected or what actually happened, and the screenshot isn't visible to me. No related open tickets turned up. Priority is normal until we learn whether data is lost or users are blocked.",
+      "questions": [
+        "What exactly did you do on the insert page (which buttons or fields), and what did you expect to happen?",
+        "What happened instead? Please include any error message, or say if nothing happened at all.",
+        "Is this blocking your work or tied to a deadline, and do other people see the same problem?"
+      ],
+      "user_story": ""
+    }
+  },
+  {
+    "ticket_ids": [
+      8
+    ],
+    "subject": "Can't get into a page my supervisor can",
+    "description": "When I go to this page, I'm not allowed to do but what my supervisor goes to this page, they're allowed to get in.",
+    "result": {
+      "type": "needs human decision",
+      "duplicate": "none",
+      "priority": "normal",
+      "primary_owner": "Maya",
+      "secondary_owner": "none",
+      "owner_clue": "Access differs between two users, which points to a role or permission check on the server. This is a best guess because the ticket doesn't name the page or the error.",
+      "reasoning": "The reporter can't open a page that their supervisor can. That may be intended role-based access, or it may be a permissions bug. The ticket doesn't name the page, the error, or the reporter's role, so we can't tell which. The product owner should confirm whether the reporter's role should have access.",
+      "questions": [
+        "Which page or URL are you trying to open, and what exactly do you see (error message, blank page, redirect to login)?",
+        "What is your role or job title, and is it different from your supervisor's role?",
+        "Do you need this page to do your work by a certain deadline, and do others on your team have the same problem?"
+      ],
+      "user_story": ""
+    }
+  },
+  {
+    "ticket_ids": [
+      9
+    ],
+    "subject": "Tables not showing the right sum",
+    "description": "On some of the tables, the numbers are not coming back with the right sum.",
+    "result": {
+      "type": "bug",
+      "duplicate": "none",
+      "priority": "emergency",
+      "primary_owner": "Maya",
+      "secondary_owner": "none",
+      "owner_clue": "Calculated sums come back wrong, so the data or calculation is likely wrong on the back end. The ticket doesn't say where, so this is a best guess.",
+      "reasoning": "The reporter says table sums are wrong, which is a wrong calculated result. Wrong totals are an emergency because people may make decisions from them. Ticket 10 is related, since it asks for a new page because of the wrong sum, but it has a higher id, so this ticket is the original.",
+      "questions": [
+        "Which tables or pages show the wrong sum?",
+        "What sum did you expect, and what sum did you see?",
+        "Does the wrong sum happen every time, or only with certain filters, dates or data?"
+      ],
+      "user_story": ""
+    }
+  },
+  {
+    "ticket_ids": [
+      10
+    ],
+    "subject": "Page to get the right sum",
+    "description": "I want to create a page to get the right sum because the other page isn't giving me the right sum and it's loading slowly. So I want another page only to get the sum.",
+    "result": {
+      "type": "needs human decision",
+      "duplicate": "9",
+      "priority": "emergency",
+      "primary_owner": "Maya",
+      "secondary_owner": "Dayshawn",
+      "owner_clue": "The sums come back wrong, which is a data and calculation problem, so Maya owns it. Dayshawn would only be needed if the product owner approves a new page.",
+      "reasoning": "The reporter asks for a new page only because the existing page gives wrong sums and loads slowly. That request exists because of the broken behavior in ticket 9 (tables not showing the right sum), so the product owner should decide whether to fix the existing page or build a new one. Wrong sums can lead to bad decisions, so this is an emergency.",
+      "questions": [
+        "Which page or table gives the wrong sum, and what sum did you expect compared with what you saw?",
+        "How slow is the page to load, and does it happen every time?",
+        "How many people use this page, and is there a deadline for getting correct sums?"
+      ],
+      "user_story": "As a user, I want a page that shows the correct sum quickly so that I can rely on the numbers when making decisions."
+    }
+  }
+]

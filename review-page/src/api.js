@@ -1,5 +1,8 @@
 const API = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
 
+// True only on the public demo.
+export const DEMO = import.meta.env.VITE_DEMO === "true";
+
 async function request(path, options) {
   let res;
   try {
@@ -44,6 +47,10 @@ export function createTicket(ticket) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(ticket),
   });
+}
+
+export function restoreSamples() {
+  return request("/demo/samples", { method: "POST" });
 }
 
 export function getAgentStatus() {

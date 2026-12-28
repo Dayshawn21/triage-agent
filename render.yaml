@@ -1,0 +1,56 @@
+# The public demo on Render. The database is on Neon.
+# Render asks for the two "sync: false" values when you create the Blueprint.
+services:
+  - type: web
+    name: triage-api
+    runtime: docker
+    plan: free
+    region: ohio
+    dockerCommand: uvicorn api:app --host 0.0.0.0 --port 10000
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: DEMO_DAILY_LIMIT
+        value: 20
+      - key: DATABASE_URL
+        sync: false
+      - key: PAGE_ORIGIN
+        fromService:
+          name: triage-review
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+  # Every 30 minutes, every day: the first run of the day resets the demo,
+  # then each run sorts the waiting tickets.
+  - type: cron
+    name: triage-agent
+    runtime: docker
+    plan: 0.5c-512mb
+    region: ohio
+    schedule: "*/30 * * * *"
+    dockerCommand: /bin/bash -c "python demo.py && python triage.py --daily postgres"
+    envVars:
+      - key: DEMO_DAILY_LIMIT
+        value: 20
+      - key: DATABASE_URL
+        fromService:
+          name: triage-api
+          type: web
+          envVarKey: DATABASE_URL
+      - key: ANTHROPIC_API_KEY
+        sync: false
+
+  - type: web
+    name: triage-review
+    runtime: static
+    rootDir: review-page
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: VITE_DEMO
+        value: "true"
+      - key: VITE_API_URL
+        fromService:
+          name: triage-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL

@@ -11,9 +11,21 @@ from pydantic import BaseModel, ConfigDict, Field
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from demo import restore_samples
 from triage import check_answer, tidy_answer
 
 PAGE_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+if os.environ.get("PAGE_ORIGIN"):  # the hosted page, e.g. https://my-page.onrender.com
+    PAGE_ORIGINS.append(os.environ["PAGE_ORIGIN"].rstrip("/"))
+
+HOSTS = ["localhost", "127.0.0.1"]
+if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):  # Render sets this to the API's own address
+    HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
+
+# Set only on the public demo: the most tickets all visitors together can send in 24 hours.
+# Every ticket costs money, because Claude reads it.
+DEMO_DAILY_LIMIT = int(os.environ.get("DEMO_DAILY_LIMIT") or 0)
+DEMO_MAX_DESCRIPTION = 1000
 
 app = FastAPI()
 
@@ -38,9 +50,9 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
-# Only answer to this computer's own names, so another website can't point its
+# Only answer to the API's own names, so another website can't point its
 # address here and read the tickets.
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
 DATABASE_URL = os.environ.get(
     "DATABASE_URL", "postgresql://postgres:localdev@127.0.0.1:6000/triage")
 
@@ -106,9 +118,30 @@ class NewTicket(BaseModel):
     description: str = Field(min_length=1, max_length=10_000)
 
 
+def check_demo_limits(conn, ticket):
+    """Refuse a ticket that would go over the public demo's limits."""
+    if len(ticket.description) > DEMO_MAX_DESCRIPTION:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Descriptions in this demo can have up to {DEMO_MAX_DESCRIPTION} characters.")
+    # One at a time, so two tickets sent together can't both take the last place.
+    conn.execute("SELECT pg_advisory_xact_lock(1)")
+    sent = conn.execute(
+        """SELECT count(*) AS total FROM inbox
+           WHERE created_at > now() - interval '24 hours' AND submit_id <> %s""",
+        (ticket.submit_id,)).fetchone()["total"]
+    if sent >= DEMO_DAILY_LIMIT:
+        raise HTTPException(
+            status_code=429,
+            detail="This demo has reached its ticket limit for today. "
+                   "You can still review and confirm the tickets here.")
+
+
 @app.post("/inbox", status_code=201)
 def create_ticket(ticket: NewTicket):
     with connect() as conn:
+        if DEMO_DAILY_LIMIT:
+            check_demo_limits(conn, ticket)
         conn.execute(
             """INSERT INTO inbox (submit_id, type, subject, description)
                VALUES (%s, %s, %s, %s)
@@ -137,3 +170,12 @@ def agent_status():
                  AND extract(isodow FROM now() AT TIME ZONE 'America/Chicago') < 6
                  AND (now() AT TIME ZONE 'America/Chicago')::time
                      BETWEEN '08:45' AND '17:45'""").fetchone()
+
+
+@app.post("/demo/samples", status_code=204)
+def bring_back_samples():
+    """Demo only: undo any changes to the sample tickets, so the next visitor has some to review."""
+    if not DEMO_DAILY_LIMIT:
+        raise HTTPException(status_code=404, detail="Not Found")
+    with connect() as conn:
+        restore_samples(conn, date.today())
