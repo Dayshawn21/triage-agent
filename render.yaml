@@ -28,7 +28,7 @@ services:
     plan: 0.5c-512mb
     region: ohio
     schedule: "*/30 * * * *"
-    dockerCommand: /bin/bash -c "python demo.py && python triage.py --daily postgres"
+    dockerCommand: python demo.py --triage
     envVars:
       - key: DEMO_DAILY_LIMIT
         value: 20
