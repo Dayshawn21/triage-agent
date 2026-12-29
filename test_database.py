@@ -1,0 +1,164 @@
+"""Tests for the Postgres parts: the API, the demo reset, and the agent's run lock.
+
+They use a fake Claude, so they cost nothing. They need a Postgres server. They make
+a new database on it and delete that database afterwards, so your tickets are safe.
+Without TEST_DATABASE_URL, the tests that need Postgres are skipped.
+
+Run:  $env:TEST_DATABASE_URL = "postgresql://postgres:localdev@127.0.0.1:6000/triage"
+      python -m unittest test_database.py
+"""
+import contextlib
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import uuid
+from datetime import date
+from unittest import mock
+
+import psycopg
+from fastapi.testclient import TestClient
+from psycopg import conninfo, sql
+
+import api
+import demo
+import triage
+from pg_memory import PgMemory
+from test_triage import GOOD, FakeClaude, text
+
+SERVER = os.environ.get("TEST_DATABASE_URL")
+TODAY = date.today().isoformat()
+FIXES = {"type": "bug", "priority": "normal", "primary_owner": "Maya"}
+
+
+class DemoLimitTests(unittest.TestCase):
+    def test_only_a_number_above_0_turns_the_demo_on(self):
+        for value, limit in [("", 0), ("0", 0), ("-5", 0), ("20", 20)]:
+            with self.subTest(value), mock.patch.dict(os.environ, DEMO_DAILY_LIMIT=value):
+                self.assertEqual(demo.demo_limit(), limit)
+
+
+@unittest.skipUnless(SERVER, "set TEST_DATABASE_URL to run the Postgres tests")
+class DatabaseTests(unittest.TestCase):
+    def setUp(self):
+        name = f"triage_test_{uuid.uuid4().hex}"
+        self.server("CREATE DATABASE {}", name)
+        self.addCleanup(self.server, "DROP DATABASE {} WITH (FORCE)", name)
+        self.url = conninfo.make_conninfo(SERVER, dbname=name)
+        self.conn = psycopg.connect(self.url, autocommit=True)
+        self.addCleanup(self.conn.close)
+        demo.create_tables(self.conn)
+
+        for setting, value in [("DATABASE_URL", self.url), ("DEMO_DAILY_LIMIT", 2)]:
+            patch = mock.patch.object(api, setting, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.page = TestClient(api.app, base_url="http://localhost")
+
+    def server(self, command, name):
+        with psycopg.connect(SERVER, autocommit=True) as conn:
+            conn.execute(sql.SQL(command).format(sql.Identifier(name)))
+
+    def memory(self):
+        memory = PgMemory(self.url)
+        self.addCleanup(memory.conn.close)
+        return memory
+
+    def count(self, table):
+        return self.conn.execute(
+            sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(table))).fetchone()[0]
+
+    def submit(self, submit_id, subject="Export is broken", description="Nothing downloads."):
+        return self.page.post("/inbox", json={"submit_id": submit_id, "type": "bug",
+                                              "subject": subject, "description": description})
+
+    # ------------------------------------------------------------ demo reset
+    def test_limit_of_0_never_deletes_tickets(self):
+        self.memory().remember({"id": 1, "subject": "Real", "description": "Keep me."}, GOOD, TODAY)
+        run = subprocess.run([sys.executable, "demo.py"], capture_output=True, text=True,
+                             cwd=os.path.dirname(os.path.abspath(__file__)),
+                             env={**os.environ, "DATABASE_URL": self.url, "DEMO_DAILY_LIMIT": "0"})
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("DEMO_DAILY_LIMIT above 0", run.stderr)
+        self.assertEqual(self.count("tickets"), 1)
+
+    def test_reset_does_not_give_visitors_a_new_limit(self):
+        self.assertEqual(self.submit("a").status_code, 201)
+        self.assertEqual(self.submit("b").status_code, 201)
+        self.conn.execute("UPDATE inbox SET status = 'done'")
+        self.assertTrue(demo.daily_reset(self.conn, date.today()))
+        self.assertEqual(self.submit("c").status_code, 429)
+
+    def test_reset_clears_old_inbox_tickets(self):
+        self.submit("old")
+        self.conn.execute("UPDATE inbox SET created_at = now() - interval '25 hours'")
+        self.submit("new")
+        demo.daily_reset(self.conn, date.today())
+        self.assertEqual(self.conn.execute("SELECT submit_id FROM inbox").fetchall(), [("new",)])
+
+    def test_reset_happens_once_a_day(self):
+        self.assertTrue(demo.daily_reset(self.conn, date.today()))
+        self.assertFalse(demo.daily_reset(self.conn, date.today()))
+
+    def test_restoring_samples_keeps_a_visitors_ticket_id(self):
+        demo.restore_samples(self.conn, date.today())
+        sample = triage.load("demo_tickets.json")[0]
+        memory = self.memory()
+        for new_id in (40, 28):
+            memory.remember({**sample, "id": new_id}, GOOD, TODAY)
+        for _ in range(2):  # a second restore must not add the IDs again
+            self.assertEqual(self.page.post("/demo/samples").status_code, 204)
+            self.assertEqual(memory.find_by_id(28)["ticket_ids"], sample["ticket_ids"] + [40, 28])
+
+    # ------------------------------------------------------------ confirming
+    def test_confirmed_answer_no_longer_needs_a_human(self):
+        gave_up = triage.needs_human("Claude gave 2 bad answers in a row")
+        memory = self.memory()
+        memory.remember({"id": 1, "subject": "One", "description": "x"}, gave_up, TODAY)
+        memory.remember({"id": 2, "subject": "Two", "description": "x"}, gave_up, TODAY)
+
+        reply = self.page.post("/tickets/1/confirm", json={"shown": gave_up, "fixes": FIXES})
+        self.assertEqual(reply.status_code, 200)
+        with contextlib.redirect_stdout(io.StringIO()):
+            triage.confirm(memory, 2, [f"{k}={v}" for k, v in FIXES.items()], TODAY)
+
+        for ticket_id in (1, 2):
+            saved = memory.find_by_id(ticket_id)
+            self.assertTrue(saved["confirmed"])
+            self.assertFalse(saved["result"]["needs_human"])
+
+    # ------------------------------------------------------------- agent runs
+    def run_agent(self, replies):
+        """Run `python triage.py --daily postgres` with a fake Claude."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        log = triage.AuditLog()
+        log.path = os.path.join(tmp, "log.jsonl")  # keep test logs out of your logs/ folder
+        settings = {"DATABASE_URL": self.url, "ANTHROPIC_API_KEY": "fake"}
+        with mock.patch.dict(os.environ, settings), \
+                mock.patch("sys.argv", ["triage.py", "--daily", "postgres"]), \
+                mock.patch.object(triage.anthropic, "Anthropic", return_value=FakeClaude(replies)), \
+                mock.patch.object(triage, "AuditLog", return_value=log), \
+                mock.patch.object(triage, "open_memory", lambda path: self.memory()), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            triage.main()
+        return out.getvalue()
+
+    def test_second_agent_run_stops_while_the_first_is_going(self):
+        self.submit("a")
+        first = self.memory()
+        self.assertTrue(first.start_run())
+        self.assertIn("Another agent run", self.run_agent(replies=[]))  # any call to Claude fails
+        self.assertEqual(len(first.open_tickets()), 1)
+
+        first.conn.close()  # frees the lock, as a crash would
+        self.run_agent(replies=[("end_turn", [text(GOOD)])])
+        self.assertEqual(self.memory().open_tickets(), [])
+        self.assertEqual(self.count("tickets"), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
