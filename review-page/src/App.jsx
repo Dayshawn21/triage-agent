@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { confirmTicket, DEMO, getAgentStatus, getTickets, restoreSamples } from "./api";
 import NewTicket from "./NewTicket";
 import "./App.css";
@@ -37,6 +38,11 @@ const DETAILS = [
   { name: "user_story", label: "User story" },
 ];
 
+// After a confirm, the next ticket opens with its button under the mouse. Ignore clicks for a
+// moment, so a double-click can't confirm that one too.
+const CONFIRM_PAUSE = 600;
+let lastConfirmed = -CONFIRM_PAUSE;
+
 function Ticket({ ticket, hidden, onConfirmed, onOutdated }) {
   const { result } = ticket;
   const id = ticket.ticket_ids[0];
@@ -48,10 +54,12 @@ function Ticket({ ticket, hidden, onConfirmed, onOutdated }) {
   const unchosen = gaveUp && FIELDS.some(({ name }) => !fixes[name]);
 
   async function confirm() {
+    if (performance.now() - lastConfirmed < CONFIRM_PAUSE) return;
     setSaving(true);
     setError("");
     try {
       await confirmTicket(id, result, fixes);
+      lastConfirmed = performance.now();
       onConfirmed(id);
     } catch (err) {
       setError(err.message);
@@ -66,46 +74,50 @@ function Ticket({ ticket, hidden, onConfirmed, onOutdated }) {
 
   return (
     <section className="card ticket" hidden={hidden} aria-labelledby={`ticket-${id}`}>
-      <header>
-        <h2 id={`ticket-${id}`}>
-          <span className="id">#{ticket.ticket_ids.join(", #")}</span> {ticket.subject}
-        </h2>
-        {emergency && <span className="tag tag-danger">Emergency</span>}
-        {gaveUp ? (
-          <span className="tag kind-unsorted">Not sorted</span>
-        ) : (
-          <span className={`tag ${KINDS.find((k) => k.value === type)?.style ?? ""}`}>{capitalize(type)}</span>
-        )}
-      </header>
-      <p className="description">{ticket.description}</p>
+      <div className="ticket-body">
+        <header>
+          <h2 id={`ticket-${id}`} tabIndex={-1}>
+            <span className="id">#{ticket.ticket_ids.join(", #")}</span> {ticket.subject}
+          </h2>
+          <div className="tags">
+            {emergency && <span className="tag tag-danger">Emergency</span>}
+            {gaveUp ? (
+              <span className="tag kind-unsorted">Not sorted</span>
+            ) : (
+              <span className={`tag ${KINDS.find((k) => k.value === type)?.style ?? ""}`}>{capitalize(type)}</span>
+            )}
+          </div>
+        </header>
+        <p className="description">{ticket.description}</p>
 
-      <div className="reasoning">
-        <div>
-          <h3>Why</h3>
-          <p>{result.reasoning}</p>
+        <div className="reasoning">
+          <div>
+            <h3>Why</h3>
+            <p>{result.reasoning}</p>
 
-          {result.questions?.length > 0 && (
-            <>
-              <h3>Questions for the reporter</h3>
-              <ul>
-                {result.questions.map((q) => (
-                  <li key={q}>{q}</li>
-                ))}
-              </ul>
-            </>
+            {result.questions?.length > 0 && (
+              <>
+                <h3>Questions for the reporter</h3>
+                <ul>
+                  {result.questions.map((q) => (
+                    <li key={q}>{q}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+
+          {details.length > 0 && (
+            <dl>
+              {details.map(({ name, label }) => (
+                <div key={name}>
+                  <dt>{label}</dt>
+                  <dd>{capitalize(String(result[name]))}</dd>
+                </div>
+              ))}
+            </dl>
           )}
         </div>
-
-        {details.length > 0 && (
-          <dl>
-            {details.map(({ name, label }) => (
-              <div key={name}>
-                <dt>{label}</dt>
-                <dd>{capitalize(String(result[name]))}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
       </div>
 
       <footer>
@@ -142,6 +154,62 @@ function Ticket({ ticket, hidden, onConfirmed, onOutdated }) {
   );
 }
 
+// One row in the list. It shows the agent's saved answer, not changes you haven't confirmed.
+function TicketRow({ ticket, open, onOpen }) {
+  const { result } = ticket;
+  const id = ticket.ticket_ids[0];
+  const kind = KINDS.find((k) => k.value === kindOf(ticket));
+  return (
+    <li>
+      <button id={`row-${id}`} className="row" aria-current={open || undefined} onClick={() => onOpen(id)}>
+        <span className="row-title">
+          <span className="id">#{ticket.ticket_ids.join(", #")}</span> {ticket.subject}
+        </span>
+        <span className="tags">
+          {result.priority === "emergency" && <span className="tag tag-danger">Emergency</span>}
+          <span className={`tag ${kind?.style ?? ""}`}>
+            {result.needs_human ? "Not sorted" : capitalize(result.type)}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+const TABS = [
+  { value: "review", label: "Review tickets" },
+  { value: "new", label: "New ticket" },
+];
+
+function Tabs({ chosen, count, onChoose }) {
+  // The arrow keys switch tabs, as people using a keyboard expect.
+  function onKeyDown(e) {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const other = TABS.find(({ value }) => value !== chosen).value;
+    onChoose(other);
+    document.getElementById(`tab-${other}`).focus();
+  }
+  return (
+    <div className="tabs" role="tablist" aria-label="Pages" onKeyDown={onKeyDown}>
+      {TABS.map(({ value, label }) => (
+        <button
+          key={value}
+          id={`tab-${value}`}
+          className="tab"
+          role="tab"
+          aria-selected={chosen === value}
+          aria-controls={`panel-${value}`}
+          tabIndex={chosen === value ? 0 : -1}
+          onClick={() => onChoose(value)}
+        >
+          {label}
+          {value === "review" && count > 0 && <span className="count">{count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // Only shows types that have tickets, plus the chosen one, so it can't vanish while in use.
 function Filters({ tickets, chosen, onChoose }) {
   const count = (kind) => tickets.filter((t) => kindOf(t) === kind).length;
@@ -171,7 +239,10 @@ const WAKE_WAIT = 5_000;
 
 export default function App() {
   const [tickets, setTickets] = useState(null); // null = still loading
+  const [tab, setTab] = useState("review");
   const [kind, setKind] = useState(null); // the type to show, null = all
+  const [openId, setOpenId] = useState(null); // the ticket you picked, null = none yet
+  const [confirmedId, setConfirmedId] = useState(null); // the ticket just confirmed
   const [error, setError] = useState("");
   const [stuck, setStuck] = useState(0);
   const [wakeTries, setWakeTries] = useState(DEMO ? WAKE_TRIES : 0);
@@ -205,6 +276,13 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [waking, error, refresh]);
 
+  // Say that it worked, then hide the message.
+  useEffect(() => {
+    if (confirmedId === null) return;
+    const timer = setTimeout(() => setConfirmedId(null), 5_000);
+    return () => clearTimeout(timer);
+  }, [confirmedId]);
+
   async function bringBackSamples() {
     setRestoring(true);
     try {
@@ -217,17 +295,40 @@ export default function App() {
     }
   }
 
+  const visible = tickets?.filter((t) => kind === null || kindOf(t) === kind) ?? [];
+  const picked = visible.some((t) => t.ticket_ids[0] === openId);
+  // With nothing picked, a wide screen shows the first ticket and a phone shows only the list.
+  const shownId = picked ? openId : visible[0]?.ticket_ids[0];
+
   function removeTicket(id) {
+    const at = visible.findIndex((t) => t.ticket_ids[0] === id);
+    const next = (visible[at + 1] ?? visible[at - 1])?.ticket_ids[0] ?? null;
+    // Leave it alone if you opened another ticket while this one was saving.
+    setOpenId((current) => (current === null || current === id ? next : current));
+    setConfirmedId(id);
     setTickets((current) => current.filter((t) => t.ticket_ids[0] !== id));
+  }
+
+  // If the button you used is gone, move to the open ticket, so keyboard users keep their place.
+  useEffect(() => {
+    const active = document.activeElement;
+    if (openId === null || (active !== document.body && active.offsetParent)) return;
+    document.getElementById(`ticket-${openId}`)?.focus();
+  }, [openId]);
+
+  function backToList() {
+    flushSync(() => setOpenId(null)); // show the list first, because hidden rows can't get focus
+    document.getElementById(`row-${shownId}`)?.focus();
   }
 
   return (
     <main>
-      <div className="queue">
-        <div className="page-head">
-          <h1>Tickets to review{tickets && `: ${tickets.length}`}</h1>
-          <a className="jump" href="#new-ticket">New ticket</a>
-        </div>
+      <div className="page-head">
+        <h1>Ticket review</h1>
+        <Tabs chosen={tab} count={tickets?.length} onChoose={setTab} />
+      </div>
+      {/* The other tab is hidden, not removed, so nothing you typed is lost. */}
+      <div id="panel-review" className="panel" role="tabpanel" aria-labelledby="tab-review" hidden={tab !== "review"}>
         {DEMO && (
           <p className="notice notice-info">
             This is a demo with made-up tickets. An AI agent sorted them, and you decide if it got
@@ -251,7 +352,7 @@ export default function App() {
           </p>
         )}
         {tickets?.length > 0 && <Filters tickets={tickets} chosen={kind} onChoose={setKind} />}
-        {tickets?.length > 0 && kind && !tickets.some((t) => kindOf(t) === kind) && (
+        {tickets?.length > 0 && visible.length === 0 && (
           <p className="card empty" role="status">No tickets of this type are left to review.</p>
         )}
         {tickets?.length === 0 && (
@@ -265,18 +366,40 @@ export default function App() {
             )}
           </div>
         )}
-        {/* Hidden, not removed, so changes you haven't confirmed yet aren't lost. */}
-        {tickets?.map((t) => (
-          <Ticket
-            key={t.ticket_ids[0]}
-            ticket={t}
-            hidden={kind !== null && kindOf(t) !== kind}
-            onConfirmed={removeTicket}
-            onOutdated={refresh}
-          />
-        ))}
+        {tickets?.length > 0 && (
+          <div className="review" data-picked={picked} hidden={visible.length === 0}>
+            <ul className="card list" aria-label="Tickets">
+              {visible.map((t) => (
+                <TicketRow
+                  key={t.ticket_ids[0]}
+                  ticket={t}
+                  open={t.ticket_ids[0] === shownId}
+                  onOpen={setOpenId}
+                />
+              ))}
+            </ul>
+            <div className="detail">
+              <button className="back" onClick={backToList}>Back to all tickets</button>
+              {/* Hidden, not removed, so changes you haven't confirmed yet aren't lost. */}
+              {tickets.map((t) => (
+                <Ticket
+                  key={t.ticket_ids[0]}
+                  ticket={t}
+                  hidden={t.ticket_ids[0] !== shownId}
+                  onConfirmed={removeTicket}
+                  onOutdated={refresh}
+                />
+              ))}
+            </div>
+          </div>
+        )}
       </div>
-      <NewTicket />
+      <div id="panel-new" role="tabpanel" aria-labelledby="tab-new" hidden={tab !== "new"}>
+        <NewTicket />
+      </div>
+      <div className="toast" role="status">
+        {confirmedId !== null && <p className="notice notice-success">Ticket #{confirmedId} confirmed.</p>}
+      </div>
     </main>
   );
 }

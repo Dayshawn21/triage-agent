@@ -35,7 +35,7 @@ export default function NewTicket() {
   }
 
   return (
-    <form id="new-ticket" className="card new-ticket" onSubmit={submit}>
+    <form className="card new-ticket" onSubmit={submit}>
       <h2>New ticket</h2>
       <label>
         Type
