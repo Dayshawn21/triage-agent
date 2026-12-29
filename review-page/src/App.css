@@ -1,25 +1,113 @@
-/* Tickets first, with the new ticket form beside them when there is room. */
 main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 32px;
-  align-items: start;
-  max-width: 1120px;
+  gap: 20px;
+  /* On phones 5% is too thin, so always leave 16px on each side. */
+  width: min(95%, 100% - 32px);
   margin: 0 auto;
-  padding: 40px 24px 64px;
+  padding: 24px 0 64px;
 }
 
-.queue {
-  display: grid;
-  gap: 16px;
+[hidden] {
+  display: none !important;
 }
 
 .page-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px 32px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs {
+  display: flex;
+  gap: 24px;
+}
+
+.tab {
+  min-height: 48px;
+  margin-bottom: -1px; /* sit on the line below */
+  padding: 8px 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+}
+
+.tab:hover:enabled {
+  color: var(--text);
+  background: none;
+}
+
+.tab[aria-selected="true"] {
+  color: var(--text);
+  border-bottom-color: var(--focus);
+}
+
+.panel {
+  display: grid;
   gap: 16px;
-  min-height: 40px;
+}
+
+/* The list on the left, the open ticket on the right. */
+.review {
+  display: grid;
+  grid-template-columns: clamp(280px, 24vw, 400px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.list {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.row {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 16px;
+  font-size: 0.9375rem;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.row:hover:enabled {
+  background: var(--inset);
+}
+
+.row[aria-current],
+.row[aria-current]:hover:enabled {
+  background: var(--blue-bg);
+}
+
+.row:focus-visible {
+  outline-offset: -2px; /* the list would cut it off */
+}
+
+.row-title {
+  line-height: 1.35;
+}
+
+.detail {
+  container-type: inline-size; /* the ticket changes layout by the width of this column */
+}
+
+.back {
+  display: none;
 }
 
 h1,
@@ -31,14 +119,14 @@ ul {
 }
 
 h1 {
-  font-size: 1.5rem;
+  font-size: 1.25rem;
   line-height: 1.25;
   letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
 }
 
 h2 {
-  font-size: 1.125rem;
+  scroll-margin-top: 80px;
+  font-size: 1.25rem;
   line-height: 1.35;
   text-wrap: balance;
 }
@@ -57,13 +145,16 @@ h3 {
 /* One ticket */
 .ticket header {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
   padding: 20px 20px 0;
 }
 
-.ticket h2 {
-  flex: 1;
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .id {
@@ -74,15 +165,26 @@ h3 {
 
 .description,
 .reasoning {
-  max-width: 72ch;
   padding: 0 20px;
 }
 
-.description {
-  margin-top: 6px;
+/* Longer lines are hard to read. */
+.description,
+.reasoning p,
+.reasoning li {
+  max-width: 75ch;
 }
 
+.description {
+  margin-top: 8px;
+}
+
+/* The reasons and the other details sit side by side when both fit. */
 .reasoning {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 16px 40px;
+  align-items: start;
   margin: 20px 0;
   font-size: 0.9375rem;
 }
@@ -106,7 +208,7 @@ h3 {
 .reasoning dl {
   display: grid;
   gap: 4px;
-  margin: 16px 0 0;
+  margin: 0;
 }
 
 .reasoning dl div {
@@ -139,6 +241,30 @@ h3 {
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: 12px;
   align-items: end;
+}
+
+/* With enough room, the decision sits beside the reasons instead of below them. */
+@container (min-width: 800px) {
+  .ticket:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 260px;
+  }
+
+  .ticket footer {
+    align-content: start;
+    padding: 20px;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+    border-radius: 0 9px 9px 0;
+  }
+
+  .decision {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .decision button {
+    margin-top: 4px;
+  }
 }
 
 .hint {
@@ -223,12 +349,11 @@ h3 {
 
 /* New ticket form */
 .new-ticket {
-  position: sticky;
-  top: 24px;
   display: grid;
   gap: 16px;
-  padding: 20px;
-  scroll-margin-top: 16px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 24px;
 }
 
 /* Form controls */
@@ -304,14 +429,6 @@ button:disabled {
   outline-offset: 2px;
 }
 
-.jump {
-  display: none;
-  padding: 10px 0;
-  font-weight: 600;
-  color: var(--focus);
-  text-underline-offset: 3px;
-}
-
 /* Messages */
 .notice {
   padding: 12px 16px;
@@ -356,23 +473,70 @@ button:disabled {
   color: var(--text);
 }
 
-/* Not enough room for two columns: tickets, then the form. */
-@media (max-width: 1080px) {
-  main {
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 1;
+  transform: translateX(-50%);
+  pointer-events: none; /* never block the buttons behind it */
+}
+
+.toast .notice {
+  font-weight: 600;
+  border: 1px solid currentColor;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+
+/* Not enough room for two columns: show the list, or the ticket you picked. */
+@media (max-width: 860px) {
+  .review {
     grid-template-columns: minmax(0, 1fr);
-    padding: 24px 16px 48px;
   }
 
-  .new-ticket {
+  .list {
     position: static;
+    max-height: none;
   }
 
-  .jump {
+  .review[data-picked="true"] .list,
+  .review[data-picked="false"] .detail {
+    display: none;
+  }
+
+  /* Only the list is showing, so no ticket is open. */
+  .review[data-picked="false"] .row[aria-current] {
+    background: none;
+  }
+
+  .back {
     display: block;
+    margin-bottom: 8px;
+    padding-inline: 0;
+    color: var(--focus);
+    background: none;
+  }
+
+  .back:hover:enabled {
+    background: none;
+    text-decoration: underline;
   }
 }
 
 @media (max-width: 720px) {
+  /* One row that scrolls sideways, so the first ticket isn't pushed down. */
+  .filters {
+    flex-wrap: nowrap;
+    margin-inline: -16px;
+    padding: 4px 16px;
+    overflow-x: auto;
+    scrollbar-width: none; /* the cut-off button shows there is more */
+  }
+
+  .filter {
+    flex: none;
+  }
+
   .decision {
     grid-template-columns: 1fr 1fr;
   }
