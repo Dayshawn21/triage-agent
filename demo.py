@@ -20,6 +20,14 @@ from memory import fingerprint
 from triage import load
 
 
+def demo_limit():
+    """How many tickets visitors can send in 24 hours. 0 means this isn't the demo.
+
+    Settings are text, and the text "0" counts as true, so turn it into a number first.
+    """
+    return max(0, int(os.environ.get("DEMO_DAILY_LIMIT") or 0))
+
+
 def create_tables(conn):
     """Create any tables that are missing. Safe to run again."""
     if conn.execute("SELECT to_regclass('tickets')").fetchone()[0] is None:
@@ -29,14 +37,21 @@ def create_tables(conn):
 
 
 def restore_samples(conn, day):
-    """Put every sample ticket back, not confirmed. Leaves visitors' tickets alone."""
+    """Put every sample ticket back, not confirmed. Leaves visitors' tickets alone.
+
+    A visitor can send the same text as a sample. The two share one row, so keep
+    the visitor's ticket ID, after the sample's own IDs.
+    """
     for t in load("demo_tickets.json"):
         conn.execute(
-            """INSERT INTO tickets (fingerprint, ticket_ids, subject, description,
+            """INSERT INTO tickets AS t (fingerprint, ticket_ids, subject, description,
                    first_seen, last_seen, result)
                VALUES (%s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (fingerprint) DO UPDATE SET
-                 ticket_ids = EXCLUDED.ticket_ids, result = EXCLUDED.result,
+                 ticket_ids = EXCLUDED.ticket_ids || ARRAY(
+                   SELECT id FROM unnest(t.ticket_ids) WITH ORDINALITY AS old (id, place)
+                   WHERE id <> ALL (EXCLUDED.ticket_ids) ORDER BY place),
+                 result = EXCLUDED.result,
                  confirmed = false, confirmed_on = NULL""",
             (fingerprint(t), t["ticket_ids"], t["subject"], t["description"],
              day, day, Jsonb(t["result"])))
@@ -51,18 +66,18 @@ def daily_reset(conn, day):
         return False
     conn.execute("DELETE FROM ticket_days")
     conn.execute("DELETE FROM tickets")
-    # Keep a ticket sent just before the reset, so the agent still answers it.
-    conn.execute("""DELETE FROM inbox
-                    WHERE status = 'done' OR created_at < now() - interval '1 day'""")
+    # Keep the last 24 hours, even tickets that are done. The API counts them for the
+    # daily limit, and the agent still has to answer the open ones.
+    conn.execute("DELETE FROM inbox WHERE created_at < now() - interval '24 hours'")
     restore_samples(conn, day)
     return True
 
 
 if __name__ == "__main__":
     url = os.environ.get("DATABASE_URL")
-    if not url or not os.environ.get("DEMO_DAILY_LIMIT"):
+    if not url or not demo_limit():
         # Two settings, so this can't wipe a real database by accident.
-        sys.exit("Set DATABASE_URL and DEMO_DAILY_LIMIT first. This is only for the demo database.")
+        sys.exit("Set DATABASE_URL, and DEMO_DAILY_LIMIT above 0, first. This is only for the demo database.")
     # One transaction: if any step fails, nothing changes.
     with psycopg.connect(url) as conn:
         create_tables(conn)

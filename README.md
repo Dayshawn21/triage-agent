@@ -46,6 +46,7 @@ For each ticket, the agent gives:
 | A run misses some tickets | The agent exits with code 1. Kubernetes tries once more, then marks the job Failed. |
 | The agent stops running | The review page shows a warning when a ticket has been open for more than 45 minutes during work hours. The page checks every minute. |
 | Claude gives a bad answer | The agent tells Claude what was wrong and asks again. After 2 bad answers, it marks the ticket as needing a human. |
+| Two agent runs overlap | The second run stops before it reads any tickets, so the two runs don't both pay Claude for the same ticket. |
 | The same ticket comes back later | The agent reuses the old answer only if a person confirmed it. If not, it asks Claude again. |
 | The agent runs again after a person confirmed an answer | The confirmed answer is kept. The agent can't overwrite it. |
 
@@ -89,7 +90,7 @@ Tickets 11 to 15 started as unseen tickets. Then I changed one of their answers 
 - The Kubernetes version runs on one laptop. If the laptop is off or asleep, that agent doesn't run. The live demo doesn't depend on it.
 - The API has no login, so anyone can confirm a ticket. The demo has a daily limit and a nightly reset, but the app is not ready for real users.
 - The duplicate search only matches words, so it misses the same problem described in different words.
-- The automated tests cover the agent and the older JSON file memory. I tested the Postgres part by hand.
+- The automated tests use a fake Claude. They don't check the real Claude API or the review page.
 
 ## Run it yourself
 
@@ -161,8 +162,8 @@ kubectl logs -f job/test-run
 
 `render.yaml` sets up a public demo on Render, with the database on Neon. The demo has no login, so it has its own limits:
 
-- Visitors can send 20 tickets a day in total, with up to 1,000 characters in each description.
-- The first run after midnight Central clears visitors' tickets and puts the sample tickets back.
+- Visitors can send 20 tickets in any 24 hours in total, with up to 1,000 characters in each description.
+- The first run after midnight Central clears visitors' tickets and puts the sample tickets back. It doesn't restart the 24-hour limit.
 - If someone confirms every ticket, a button brings the samples back.
 
 The agent runs every 30 minutes, every day, so visitors on evenings and weekends get an answer too.
@@ -185,6 +186,13 @@ python break_it.py all
 ```
 
 The first command runs 21 tests. The second breaks the agent in 6 ways, such as missing data, a timeout and Claude being down, and shows what it does.
+
+To test the API, the demo reset and the agent with Postgres, start the database first (step 2 above). These 8 tests make their own database and delete it afterwards, so your tickets are safe.
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql://postgres:localdev@127.0.0.1:6000/triage"
+python -m unittest test_database.py
+```
 
 To score the agent against my answer key (this calls Claude and costs money):
 

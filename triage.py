@@ -161,12 +161,17 @@ def tidy_answer(answer):
     """Return a copy with the standard spelling, e.g. "Emergency" becomes "emergency".
 
     check_answer ignores capitals, but the review page compares exact values.
-    Only call this on an answer that passed check_answer.
+    Only call this on an answer that passed check_answer. Such an answer is
+    complete, so it no longer needs a human (see needs_human below).
     """
     tidy = dict(answer)
     for key, allowed in VALID.items():
         value = str(answer[key]).strip().lower()
         tidy[key] = next(a for a in allowed if a.lower() == value)
+    if "needs_human" in tidy:
+        # Not removed: confirm() adds this answer on top of the old one, so the old
+        # True would stay.
+        tidy["needs_human"] = False
     return tidy
 
 
@@ -562,6 +567,10 @@ def main():
     system_prompt = load("prompt.txt")
     if args.daily:
         memory = open_memory(memory_path)
+        # Before reading the inbox, so this run can't pick up tickets another run is sorting.
+        if isinstance(memory, PgMemory) and not memory.start_run():
+            print("Another agent run is still going, so this one is stopping.")
+            return
         inbox = memory.open_tickets() if args.daily == "postgres" else load(args.daily)
         if run_daily(system_prompt, inbox, memory, args.date):
             sys.exit(1)

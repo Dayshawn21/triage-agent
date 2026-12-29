@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from demo import restore_samples
+from demo import demo_limit, restore_samples
 from triage import check_answer, tidy_answer
 
 PAGE_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
@@ -24,7 +24,7 @@ if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):  # Render sets this to the API's 
 
 # Set only on the public demo: the most tickets all visitors together can send in 24 hours.
 # Every ticket costs money, because Claude reads it.
-DEMO_DAILY_LIMIT = int(os.environ.get("DEMO_DAILY_LIMIT") or 0)
+DEMO_DAILY_LIMIT = demo_limit()
 DEMO_MAX_DESCRIPTION = 1000
 
 app = FastAPI()

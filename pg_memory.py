@@ -13,6 +13,15 @@ class PgMemory:
     def __init__(self, url):
         self.conn = psycopg.connect(url, row_factory=dict_row, autocommit=True)
 
+    def start_run(self):
+        """Take the lock for one agent run. False if another run already has it.
+
+        Two runs at once would both pay Claude to sort the same tickets. Postgres
+        frees the lock when this connection closes, even after a crash.
+        (Lock 1 is the API's, for the demo limit.)
+        """
+        return self.conn.execute("SELECT pg_try_advisory_lock(2) AS ok").fetchone()["ok"]
+
     def _find(self, where, params=()):
         sql = f"SELECT {COLUMNS} FROM tickets WHERE {where} ORDER BY ticket_ids"
         return self.conn.execute(sql, params).fetchall()
