@@ -63,9 +63,12 @@ def connect():
 
 @app.get("/tickets")
 def list_tickets():
+    """Tickets to review: emergencies first, then the oldest ticket first."""
     with connect() as conn:
+        # IS TRUE, so a ticket with no answer yet counts as not an emergency.
         return conn.execute(
-            "SELECT * FROM tickets WHERE confirmed = false ORDER BY ticket_ids").fetchall()
+            """SELECT * FROM tickets WHERE confirmed = false
+               ORDER BY (result->>'priority' = 'emergency') IS TRUE DESC, ticket_ids""").fetchall()
 
 
 class Fixes(BaseModel):

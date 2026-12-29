@@ -25,7 +25,7 @@ flowchart TD
 2. Every 30 minutes, Monday to Friday, from 8:00 AM to 5:30 PM Central, a Kubernetes CronJob starts the agent.
 3. The agent sends each open ticket to Claude with my triage rules. Claude can search the other tickets for duplicates. That search is its only tool, and it is read-only.
 4. The agent checks Claude's answer, saves it in the tickets table, and then marks the inbox ticket done.
-5. The supervisor sees the answer on the review page, fixes the type, priority or owner if needed, and confirms it.
+5. The supervisor sees the answer on the review page, with emergencies at the top, fixes the type, priority or owner if needed, and confirms it.
 
 This describes the version on my laptop. The live demo runs the same code, but a Render cron job starts the agent every 30 minutes, every day.
 
@@ -187,7 +187,7 @@ python break_it.py all
 
 The first command runs 21 tests. The second breaks the agent in 6 ways, such as missing data, a timeout and Claude being down, and shows what it does.
 
-To test the API, the demo reset and the agent with Postgres, start the database first (step 2 above). These 8 tests make their own database and delete it afterwards, so your tickets are safe.
+To test the API, the demo reset and the agent with Postgres, start the database first (step 2 above). These 9 tests make their own database and delete it afterwards, so your tickets are safe.
 
 ```powershell
 $env:TEST_DATABASE_URL = "postgresql://postgres:localdev@127.0.0.1:6000/triage"
