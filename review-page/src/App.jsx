@@ -15,6 +15,20 @@ function capitalize(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+// The filter buttons, in order. The style names are in App.css.
+const KINDS = [
+  { value: "bug", label: "Bugs", style: "kind-bug" },
+  { value: "feature request", label: "Feature requests", style: "kind-feature" },
+  { value: "working as intended", label: "Working as intended", style: "kind-intended" },
+  { value: "needs human decision", label: "Needs human decision", style: "kind-decision" },
+  { value: "not sorted", label: "Not sorted", style: "kind-unsorted" },
+];
+
+// The agent's saved answer decides this, so a ticket stays put while you correct it.
+function kindOf({ result }) {
+  return result.needs_human ? "not sorted" : result.type;
+}
+
 // The rest of the answer. Confirming approves these too, so they have to be visible.
 const DETAILS = [
   { name: "duplicate", label: "Duplicate of" },
@@ -23,7 +37,7 @@ const DETAILS = [
   { name: "user_story", label: "User story" },
 ];
 
-function Ticket({ ticket, onConfirmed, onOutdated }) {
+function Ticket({ ticket, hidden, onConfirmed, onOutdated }) {
   const { result } = ticket;
   const id = ticket.ticket_ids[0];
   const [fixes, setFixes] = useState({});
@@ -47,16 +61,21 @@ function Ticket({ ticket, onConfirmed, onOutdated }) {
   }
 
   const details = gaveUp ? [] : DETAILS.filter(({ name }) => result[name]);
+  const type = fixes.type ?? result.type;
   const emergency = (fixes.priority ?? result.priority) === "emergency";
 
   return (
-    <section className="card ticket" aria-labelledby={`ticket-${id}`}>
+    <section className="card ticket" hidden={hidden} aria-labelledby={`ticket-${id}`}>
       <header>
         <h2 id={`ticket-${id}`}>
           <span className="id">#{ticket.ticket_ids.join(", #")}</span> {ticket.subject}
         </h2>
         {emergency && <span className="tag tag-danger">Emergency</span>}
-        {gaveUp && <span className="tag tag-warning">Not sorted</span>}
+        {gaveUp ? (
+          <span className="tag kind-unsorted">Not sorted</span>
+        ) : (
+          <span className={`tag ${KINDS.find((k) => k.value === type)?.style ?? ""}`}>{capitalize(type)}</span>
+        )}
       </header>
       <p className="description">{ticket.description}</p>
 
@@ -121,12 +140,36 @@ function Ticket({ ticket, onConfirmed, onOutdated }) {
   );
 }
 
+// Only shows types that have tickets, plus the chosen one, so it can't vanish while in use.
+function Filters({ tickets, chosen, onChoose }) {
+  const count = (kind) => tickets.filter((t) => kindOf(t) === kind).length;
+  const shown = KINDS.filter(({ value }) => value === chosen || count(value) > 0);
+  return (
+    <div className="filters" role="group" aria-label="Show tickets by type">
+      <button className="filter" aria-pressed={chosen === null} onClick={() => onChoose(null)}>
+        All <span className="count">{tickets.length}</span>
+      </button>
+      {shown.map(({ value, label, style }) => (
+        <button
+          key={value}
+          className={`filter ${style}`}
+          aria-pressed={chosen === value}
+          onClick={() => onChoose(value)}
+        >
+          {label} <span className="count">{count(value)}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // The demo's free server sleeps when nobody uses it, and takes about a minute to start.
 const WAKE_TRIES = 24;
 const WAKE_WAIT = 5_000;
 
 export default function App() {
   const [tickets, setTickets] = useState(null); // null = still loading
+  const [kind, setKind] = useState(null); // the type to show, null = all
   const [error, setError] = useState("");
   const [stuck, setStuck] = useState(0);
   const [wakeTries, setWakeTries] = useState(DEMO ? WAKE_TRIES : 0);
@@ -205,6 +248,10 @@ export default function App() {
             {DEMO ? "Waking up the demo. This can take about a minute…" : "Loading tickets…"}
           </p>
         )}
+        {tickets?.length > 0 && <Filters tickets={tickets} chosen={kind} onChoose={setKind} />}
+        {tickets?.length > 0 && kind && !tickets.some((t) => kindOf(t) === kind) && (
+          <p className="card empty" role="status">No tickets of this type are left to review.</p>
+        )}
         {tickets?.length === 0 && (
           <div className="card empty">
             <p><strong>All caught up. Nothing needs a review.</strong></p>
@@ -216,8 +263,15 @@ export default function App() {
             )}
           </div>
         )}
+        {/* Hidden, not removed, so changes you haven't confirmed yet aren't lost. */}
         {tickets?.map((t) => (
-          <Ticket key={t.ticket_ids[0]} ticket={t} onConfirmed={removeTicket} onOutdated={refresh} />
+          <Ticket
+            key={t.ticket_ids[0]}
+            ticket={t}
+            hidden={kind !== null && kindOf(t) !== kind}
+            onConfirmed={removeTicket}
+            onOutdated={refresh}
+          />
         ))}
       </div>
       <NewTicket />

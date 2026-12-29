@@ -25,7 +25,7 @@ flowchart TD
 2. Every 30 minutes, Monday to Friday, from 8:00 AM to 5:30 PM Central, a Kubernetes CronJob starts the agent.
 3. The agent sends each open ticket to Claude with my triage rules. Claude can search the other tickets for duplicates. That search is its only tool, and it is read-only.
 4. The agent checks Claude's answer, saves it in the tickets table, and then marks the inbox ticket done.
-5. The supervisor sees the answer on the review page, with emergencies at the top, fixes the type, priority or owner if needed, and confirms it.
+5. The supervisor sees the answer on the review page, with emergencies at the top, and can show just one type, such as bugs. They fix the type, priority or owner if needed, and confirm it.
 
 This describes the version on my laptop. The live demo runs the same code, but a Render cron job starts the agent every 30 minutes, every day.
 
