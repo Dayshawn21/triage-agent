@@ -17,6 +17,12 @@
   --warning-bg: light-dark(#fdf1d8, #362b16);
   --success: light-dark(#17603a, #8fd9ae);
   --success-bg: light-dark(#e5f5ec, #18301f);
+  --violet: light-dark(#6b2fa8, #cfb0f7);
+  --violet-bg: light-dark(#f3eafc, #2d2140);
+  --blue: light-dark(#184c9a, #9cc2ff);
+  --blue-bg: light-dark(#e6effc, #1a2a44);
+  --teal: light-dark(#0b5c63, #86d6dc);
+  --teal-bg: light-dark(#e0f4f5, #14302f);
   font: 16px/1.5 system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);

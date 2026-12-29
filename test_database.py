@@ -113,6 +113,18 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(self.page.post("/demo/samples").status_code, 204)
             self.assertEqual(memory.find_by_id(28)["ticket_ids"], sample["ticket_ids"] + [40, 28])
 
+    # ----------------------------------------------------------- review list
+    def test_emergencies_come_first_then_the_oldest(self):
+        emergency = {**GOOD, "priority": "emergency"}
+        memory = self.memory()
+        for ticket_id, result in [(4, emergency), (1, GOOD), (3, None), (2, emergency)]:
+            memory.remember({"id": ticket_id, "subject": f"Ticket {ticket_id}", "description": "x"},
+                            result, TODAY)
+        # Like a row with no answer at all, not the JSON value null.
+        self.conn.execute("UPDATE tickets SET result = NULL WHERE 3 = ANY(ticket_ids)")
+        shown = [t["ticket_ids"][0] for t in self.page.get("/tickets").json()]
+        self.assertEqual(shown, [2, 4, 1, 3])
+
     # ------------------------------------------------------------ confirming
     def test_confirmed_answer_no_longer_needs_a_human(self):
         gave_up = triage.needs_human("Claude gave 2 bad answers in a row")

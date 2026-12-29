@@ -158,9 +158,67 @@ h3 {
   background: var(--danger-bg);
 }
 
-.tag-warning {
-  color: var(--warning);
-  background: var(--warning-bg);
+/* One color for each ticket type, on the filter buttons and the tickets. */
+.kind-bug {
+  --kind: var(--violet);
+  --kind-bg: var(--violet-bg);
+}
+
+.kind-feature {
+  --kind: var(--blue);
+  --kind-bg: var(--blue-bg);
+}
+
+.kind-intended {
+  --kind: var(--success);
+  --kind-bg: var(--success-bg);
+}
+
+.kind-decision {
+  --kind: var(--teal);
+  --kind-bg: var(--teal-bg);
+}
+
+.kind-unsorted {
+  --kind: var(--warning);
+  --kind-bg: var(--warning-bg);
+}
+
+.tag[class*="kind-"] {
+  color: var(--kind);
+  background: var(--kind-bg);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter {
+  padding-inline: 12px;
+  font-size: 0.875rem;
+  color: var(--kind, var(--text));
+  background: var(--kind-bg, var(--card));
+  border-color: var(--border);
+}
+
+.filter:hover:enabled {
+  background: var(--kind-bg, var(--card));
+  border-color: currentColor;
+}
+
+/* The chosen filter swaps its colors, so it stands out from the others. */
+.filter[aria-pressed="true"],
+.filter[aria-pressed="true"]:hover:enabled {
+  color: var(--card);
+  background: var(--kind, var(--text));
+  border-color: transparent;
+}
+
+.count {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* New ticket form */
