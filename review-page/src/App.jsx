@@ -80,19 +80,21 @@ function Ticket({ ticket, hidden, onConfirmed, onOutdated }) {
       <p className="description">{ticket.description}</p>
 
       <div className="reasoning">
-        <h3>Why</h3>
-        <p>{result.reasoning}</p>
+        <div>
+          <h3>Why</h3>
+          <p>{result.reasoning}</p>
 
-        {result.questions?.length > 0 && (
-          <>
-            <h3>Questions for the reporter</h3>
-            <ul>
-              {result.questions.map((q) => (
-                <li key={q}>{q}</li>
-              ))}
-            </ul>
-          </>
-        )}
+          {result.questions?.length > 0 && (
+            <>
+              <h3>Questions for the reporter</h3>
+              <ul>
+                {result.questions.map((q) => (
+                  <li key={q}>{q}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
 
         {details.length > 0 && (
           <dl>

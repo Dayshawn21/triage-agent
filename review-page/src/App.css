@@ -1,12 +1,13 @@
 /* Tickets first, with the new ticket form beside them when there is room. */
 main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 22vw, 440px);
   gap: 32px;
   align-items: start;
-  max-width: 1120px;
+  /* On phones 5% is too thin, so always leave 16px on each side. */
+  width: min(95%, 100% - 32px);
   margin: 0 auto;
-  padding: 40px 24px 64px;
+  padding: 40px 0 64px;
 }
 
 .queue {
@@ -74,15 +75,26 @@ h3 {
 
 .description,
 .reasoning {
-  max-width: 72ch;
   padding: 0 20px;
+}
+
+/* Longer lines are hard to read. */
+.description,
+.reasoning p,
+.reasoning li {
+  max-width: 100ch;
 }
 
 .description {
   margin-top: 6px;
 }
 
+/* The reasons and the other details sit side by side when both fit. */
 .reasoning {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 16px 40px;
+  align-items: start;
   margin: 20px 0;
   font-size: 0.9375rem;
 }
@@ -106,7 +118,7 @@ h3 {
 .reasoning dl {
   display: grid;
   gap: 4px;
-  margin: 16px 0 0;
+  margin: 0;
 }
 
 .reasoning dl div {
@@ -360,7 +372,7 @@ button:disabled {
 @media (max-width: 1080px) {
   main {
     grid-template-columns: minmax(0, 1fr);
-    padding: 24px 16px 48px;
+    padding: 24px 0 48px;
   }
 
   .new-ticket {
