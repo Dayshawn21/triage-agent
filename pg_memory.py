@@ -3,9 +3,9 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from memory import fingerprint
+from memory import app_of, fingerprint
 
-COLUMNS = """ticket_ids, subject, description, first_seen::text, last_seen::text,
+COLUMNS = """ticket_ids, app, subject, description, first_seen::text, last_seen::text,
              result, confirmed, confirmed_on::text"""
 
 
@@ -38,18 +38,19 @@ class PgMemory:
         return self._find("confirmed = false")
 
     def as_tickets(self):
-        return [{"id": e["ticket_ids"][0], "type": "", "subject": e["subject"],
+        return [{"id": e["ticket_ids"][0], "app": e["app"], "type": "", "subject": e["subject"],
                  "description": e["description"]} for e in self._find("true")]
 
     def remember(self, ticket, result, day):
         values = {"fp": fingerprint(ticket), "id": ticket["id"], "day": day,
+                  "app": app_of(ticket),
                   "subject": ticket["subject"], "description": ticket["description"],
                   "result": Jsonb(result)}
         with self.conn.transaction():
             self.conn.execute(
-                """INSERT INTO tickets AS t (fingerprint, ticket_ids, subject,
+                """INSERT INTO tickets AS t (fingerprint, ticket_ids, app, subject,
                        description, first_seen, last_seen, result)
-                   VALUES (%(fp)s, ARRAY[%(id)s::int], %(subject)s,
+                   VALUES (%(fp)s, ARRAY[%(id)s::int], %(app)s, %(subject)s,
                        %(description)s, %(day)s, %(day)s, %(result)s)
                    ON CONFLICT (fingerprint) DO UPDATE SET
                      ticket_ids = CASE WHEN %(id)s::int = ANY(t.ticket_ids)
@@ -83,7 +84,7 @@ class PgMemory:
 
     def open_tickets(self):
         return self.conn.execute(
-            """SELECT id, type, subject, description FROM inbox
+            """SELECT id, app, type, subject, description FROM inbox
                WHERE status = 'open' ORDER BY id""").fetchall()
 
     def mark_done(self, ticket_id):

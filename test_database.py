@@ -71,9 +71,9 @@ class DatabaseTests(unittest.TestCase):
         return self.conn.execute(
             sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(table))).fetchone()[0]
 
-    def submit(self, submit_id, subject="Export is broken", description="Nothing downloads."):
-        return self.page.post("/inbox", json={"submit_id": submit_id, "type": "bug",
-                                              "subject": subject, "description": description})
+    def submit(self, submit_id, subject="Export is broken", description="Nothing downloads.", **more):
+        return self.page.post("/inbox", json={"submit_id": submit_id, "type": "bug", "subject": subject,
+                                              "description": description, **more})
 
     # ------------------------------------------------------------ demo reset
     def test_limit_of_0_never_deletes_tickets(self):
@@ -112,6 +112,36 @@ class DatabaseTests(unittest.TestCase):
         for _ in range(2):  # a second restore must not add the IDs again
             self.assertEqual(self.page.post("/demo/samples").status_code, 204)
             self.assertEqual(memory.find_by_id(28)["ticket_ids"], sample["ticket_ids"] + [40, 28])
+
+    # ------------------------------------------------------------------ apps
+    def test_same_words_about_two_apps_become_two_tickets(self):
+        self.assertEqual(self.submit("a").status_code, 201)
+        self.assertEqual(self.submit("b", app="front-desk-board").status_code, 201)
+        self.run_agent(replies=[("end_turn", [text(GOOD)])] * 2)
+        shown = self.page.get("/tickets").json()
+        self.assertEqual([t["app"] for t in shown], ["demo", "front-desk-board"])
+        self.assertEqual([len(t["ticket_ids"]) for t in shown], [1, 1])
+
+    def test_unknown_app_is_refused(self):
+        self.assertEqual(self.submit("a", app="someone-elses-app").status_code, 422)
+        self.assertEqual(self.count("inbox"), 0)
+
+    def test_retry_with_another_app_is_not_mistaken_for_the_first_try(self):
+        self.submit("a")
+        self.assertEqual(self.submit("a", app="front-desk-board").status_code, 409)
+
+    def test_starting_the_api_updates_an_older_database(self):
+        self.submit("old")
+        self.memory().remember({"id": 1, "subject": "Old", "description": "x"}, GOOD, TODAY)
+        for table in ("inbox", "tickets"):
+            self.conn.execute(sql.SQL("ALTER TABLE {} DROP COLUMN app").format(sql.Identifier(table)))
+        for _ in range(2):  # starting it again must be safe
+            with self.page:
+                pass
+        self.assertEqual(self.submit("new", app="front-desk-board").status_code, 201)
+        self.assertEqual(self.conn.execute("SELECT app FROM inbox ORDER BY id").fetchall(),
+                         [("demo",), ("front-desk-board",)])
+        self.assertEqual(self.memory().find_by_id(1)["app"], "demo")
 
     # ----------------------------------------------------------- review list
     def test_emergencies_come_first_then_the_oldest(self):

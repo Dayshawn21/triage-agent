@@ -21,7 +21,7 @@ from datetime import date, datetime
 import anthropic
 from dotenv import load_dotenv
 
-from memory import Memory, fingerprint
+from memory import Memory, app_of, fingerprint
 from pg_memory import PgMemory
 MODEL = "claude-sonnet-5-5"
 MAX_STEPS = 5  # guardrail: most calls to Claude allowed for one ticket
@@ -453,9 +453,11 @@ def run_daily(system_prompt, inbox, memory, day):
                 # Not confirmed: yesterday's answer might be wrong, so don't trust it.
                 print(f"  Seen before as ticket {seen['ticket_ids'][0]} on {seen['first_seen']}, "
                       "but never confirmed, so triaging it fresh.")
+            # Only search the same app: another app's ticket can't be a duplicate.
             # Leave out copies of this same ticket. They share one saved answer, so
             # finding one would mark the ticket as a duplicate of itself.
-            others = [t for t in all_tickets if fingerprint(t) != fingerprint(ticket)]
+            others = [t for t in all_tickets if app_of(t) == app_of(ticket)
+                      and fingerprint(t) != fingerprint(ticket)]
             try:
                 result = triage(system_prompt, ticket, others, log)
             except anthropic.AuthenticationError:

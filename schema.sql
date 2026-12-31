@@ -7,7 +7,8 @@ CREATE TABLE tickets (
   last_seen    date NOT NULL,
   result       jsonb,
   confirmed    boolean NOT NULL DEFAULT false,
-  confirmed_on date
+  confirmed_on date,
+  app          text NOT NULL DEFAULT 'demo'
 );
 
 
