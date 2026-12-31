@@ -98,7 +98,7 @@ def run_eval(tickets):
 
 def run_daily(inbox, memory_path, day):
     """Same as `python triage.py --daily ...`, with a throwaway memory file."""
-    triage.run_daily(PROMPT, inbox, Memory(memory_path), day)
+    triage.run_daily(inbox, Memory(memory_path), day)
 
 
 def attempt(label, fn):

@@ -101,7 +101,7 @@ def confirm_ticket(ticket_id: int, confirmation: Confirmation):
     with connect() as conn:
         # FOR UPDATE locks this one row, so the agent can't change it halfway through.
         row = conn.execute(
-            "SELECT result, confirmed FROM tickets WHERE %s = ANY(ticket_ids) FOR UPDATE",
+            "SELECT app, result, confirmed FROM tickets WHERE %s = ANY(ticket_ids) FOR UPDATE",
             (ticket_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Ticket not found")
@@ -113,13 +113,13 @@ def confirm_ticket(ticket_id: int, confirmation: Confirmation):
                 detail="The agent changed this answer after you opened it. "
                        "Check the new answer, then confirm again.")
         result = {**row["result"], **confirmation.fixes.model_dump(exclude_none=True)}
-        problems = check_answer(result)
+        problems = check_answer(result, row["app"])
         if problems:
             raise HTTPException(status_code=400, detail=problems)
         return conn.execute(
             """UPDATE tickets SET result = %s, confirmed = true, confirmed_on = %s
                WHERE %s = ANY(ticket_ids) RETURNING *""",
-            (Jsonb(tidy_answer(result)), date.today(), ticket_id)).fetchone()
+            (Jsonb(tidy_answer(result, row["app"])), date.today(), ticket_id)).fetchone()
 
 
 class NewTicket(BaseModel):

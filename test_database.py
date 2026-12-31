@@ -27,7 +27,7 @@ import api
 import demo
 import triage
 from pg_memory import PgMemory
-from test_triage import GOOD, FakeClaude, text
+from test_triage import BOARD_GOOD, GOOD, FakeClaude, text
 
 SERVER = os.environ.get("TEST_DATABASE_URL")
 TODAY = date.today().isoformat()
@@ -117,7 +117,7 @@ class DatabaseTests(unittest.TestCase):
     def test_same_words_about_two_apps_become_two_tickets(self):
         self.assertEqual(self.submit("a").status_code, 201)
         self.assertEqual(self.submit("b", app="front-desk-board").status_code, 201)
-        self.run_agent(replies=[("end_turn", [text(GOOD)])] * 2)
+        self.run_agent(replies=[("end_turn", [text(GOOD)]), ("end_turn", [text(BOARD_GOOD)])])
         shown = self.page.get("/tickets").json()
         self.assertEqual([t["app"] for t in shown], ["demo", "front-desk-board"])
         self.assertEqual([len(t["ticket_ids"]) for t in shown], [1, 1])
@@ -171,6 +171,23 @@ class DatabaseTests(unittest.TestCase):
             saved = memory.find_by_id(ticket_id)
             self.assertTrue(saved["confirmed"])
             self.assertFalse(saved["result"]["needs_human"])
+
+    def test_front_desk_board_tickets_go_to_a_component(self):
+        memory = self.memory()
+        for ticket_id in (1, 2):
+            memory.remember({"id": ticket_id, "app": "front-desk-board", "subject": f"Ticket {ticket_id}",
+                             "description": "x"}, BOARD_GOOD, TODAY)
+
+        def confirm(owner):
+            return self.page.post("/tickets/1/confirm", json={
+                "shown": BOARD_GOOD, "fixes": {"primary_owner": owner}}).status_code
+
+        self.assertEqual(confirm("Maya"), 400)
+        self.assertEqual(confirm("Billing"), 200)
+        with contextlib.redirect_stdout(io.StringIO()):
+            triage.confirm(memory, 2, ["primary_owner=Billing"], TODAY)
+        for ticket_id in (1, 2):
+            self.assertEqual(memory.find_by_id(ticket_id)["result"]["primary_owner"], "Billing")
 
     # ------------------------------------------------------------- agent runs
     def run_agent(self, replies):

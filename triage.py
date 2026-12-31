@@ -8,6 +8,7 @@ a log file under logs/ so you can see exactly what happened.
 Run:  python triage.py
       python triage.py --runs 3 --predict 5,8,9,10   (consistency check)
       python triage.py --holdout --runs 3              (unseen tickets 11-15)
+      python triage.py --app front-desk-board          (score Front Desk Board's tickets)
       python triage.py --daily inbox_day1.json         (a day's tickets, with memory)
       python triage.py --confirm 22                    (a human checked ticket 22)
 """
@@ -21,10 +22,18 @@ from datetime import date, datetime
 import anthropic
 from dotenv import load_dotenv
 
-from memory import Memory, app_of, fingerprint
+from memory import DEFAULT_APP, Memory, app_of, fingerprint
 from pg_memory import PgMemory
 MODEL = "claude-sonnet-5-5"
 MAX_STEPS = 5  # guardrail: most calls to Claude allowed for one ticket
+
+# Each app has its own rules, and its own choices for primary_owner. Dayshawn maintains
+# Front Desk Board alone, so its tickets go to a part of the app, not to a person.
+RULES = {DEFAULT_APP: "prompt.txt", "front-desk-board": "prompt_front_desk_board.txt"}
+OWNERS = {
+    DEFAULT_APP: {"Dayshawn", "Maya"},
+    "front-desk-board": {"Schedule board", "Booking", "AI assist", "Billing", "Patient pages", "C# API"},
+}
 
 client = None  # created in main(), so the tests can swap in a fake Claude
 
@@ -133,18 +142,22 @@ REQUIRED_KEYS = ["type", "duplicate", "priority", "primary_owner", "secondary_ow
 VALID = {
     "type": {"bug", "feature request", "working as intended", "needs human decision"},
     "priority": {"emergency", "normal"},
-    "primary_owner": {"Dayshawn", "Maya"},
 }
 
 
-def check_answer(answer):
+def valid_values(app):
+    """The values allowed in each field, for tickets about this app."""
+    return {**VALID, "primary_owner": OWNERS[app]}
+
+
+def check_answer(answer, app=DEFAULT_APP):
     """Return a list of problems with Claude's final JSON (empty list = OK)."""
     # Valid JSON isn't always an object: `null`, `[]` or `"text"` parse fine
     # but have no keys, so `k not in answer` would crash on them.
     if not isinstance(answer, dict):
         return [f"reply must be a JSON object with keys, got {type(answer).__name__}"]
     problems = [f"missing key '{k}'" for k in REQUIRED_KEYS if k not in answer]
-    for key, allowed in VALID.items():
+    for key, allowed in valid_values(app).items():
         value = str(answer.get(key, "")).strip().lower()
         if key in answer and value not in {a.lower() for a in allowed}:
             problems.append(f"{key} must be one of {sorted(allowed)}, got '{answer[key]}'")
@@ -157,7 +170,7 @@ def check_answer(answer):
     return problems
 
 
-def tidy_answer(answer):
+def tidy_answer(answer, app=DEFAULT_APP):
     """Return a copy with the standard spelling, e.g. "Emergency" becomes "emergency".
 
     check_answer ignores capitals, but the review page compares exact values.
@@ -165,7 +178,7 @@ def tidy_answer(answer):
     complete, so it no longer needs a human (see needs_human below).
     """
     tidy = dict(answer)
-    for key, allowed in VALID.items():
+    for key, allowed in valid_values(app).items():
         value = str(answer[key]).strip().lower()
         tidy[key] = next(a for a in allowed if a.lower() == value)
     if "needs_human" in tidy:
@@ -263,11 +276,11 @@ def triage(system_prompt, ticket, all_tickets, log):
         text = next((b.text for b in response.content if b.type == "text"), "")
         try:
             answer = parse_json(text)
-            problems = check_answer(answer)
+            problems = check_answer(answer, app_of(ticket))
         except json.JSONDecodeError:
             problems = ["reply was not valid JSON"]
         if not problems:
-            answer = tidy_answer(answer)
+            answer = tidy_answer(answer, app_of(ticket))
             log.write(tid, step, "final", answer)
             return answer
 
@@ -306,6 +319,23 @@ def matches(field, expected, got):
 
 
 FIELDS = ("type", "priority", "primary_owner", "duplicate")
+
+
+def check_answer_key(answer_key, tickets, app):
+    """Return a list of problems with an answer key you wrote (empty list = OK).
+
+    Without this, a blank or misspelled answer would count as the agent's mistake.
+    """
+    problems = []
+    for ticket in tickets:
+        expected = answer_key.get(str(ticket["id"]), {})
+        earlier = {str(t["id"]) for t in tickets if t["id"] < ticket["id"]}
+        for field, allowed in {**valid_values(app), "duplicate": {"none"} | earlier}.items():
+            values = expected.get(field, "?")
+            for value in values if isinstance(values, list) else [values]:
+                if str(value).lower() not in {a.lower() for a in allowed} | {"n/a"}:
+                    problems.append(f"ticket {ticket['id']}: {field} is '{value}'")
+    return problems
 
 
 def run_once(system_prompt, tickets, answer_key, verbose, all_tickets):
@@ -423,7 +453,7 @@ def summarize(all_runs, tickets, predicted):
 SHOWN = ("type", "priority", "primary_owner", "secondary_owner", "duplicate")
 
 
-def run_daily(system_prompt, inbox, memory, day):
+def run_daily(inbox, memory, day):
     """Triage today's tickets using memory, then compare today with the previous day."""
     inbox = [clean_ticket(t) for t in inbox]
     log = AuditLog()
@@ -459,7 +489,7 @@ def run_daily(system_prompt, inbox, memory, day):
             others = [t for t in all_tickets if app_of(t) == app_of(ticket)
                       and fingerprint(t) != fingerprint(ticket)]
             try:
-                result = triage(system_prompt, ticket, others, log)
+                result = triage(load(RULES[app_of(ticket)]), ticket, others, log)
             except anthropic.AuthenticationError:
                 print("Claude authentication failed. Check ANTHROPIC_API_KEY. Stopping triage.")
                 break
@@ -523,10 +553,10 @@ def confirm(memory, ticket_id, fix_args, day):
     if entry is None:
         sys.exit(f"Ticket {ticket_id} isn't in memory yet. Run --daily first.")
     result = {**(entry["result"] or {}), **fixes}
-    problems = check_answer(result)
+    problems = check_answer(result, app_of(entry))
     if problems:
         sys.exit("Not confirmed: " + "; ".join(problems))
-    memory.confirm(ticket_id, tidy_answer(result), day)
+    memory.confirm(ticket_id, tidy_answer(result, app_of(entry)), day)
     memory.save()
     print(f"Ticket {ticket_id} confirmed" + (f" with fixes {fixes}." if fixes else "."))
 
@@ -541,6 +571,8 @@ def main():
     parser.add_argument("--runs", type=int, default=1, help="how many times to run every ticket")
     parser.add_argument("--holdout", action="store_true",
                         help="score the holdout tickets (11-15) instead of the practice tickets")
+    parser.add_argument("--app", choices=sorted(RULES), default=DEFAULT_APP,
+                        help="whose tickets to score")
     parser.add_argument("--predict", default="", help="ticket IDs you expect to change, e.g. 5,8,9,10")
     parser.add_argument("--daily", metavar="INBOX", help="triage a day's tickets WITH memory, e.g. inbox_day1.json")
     parser.add_argument("--confirm", type=int, metavar="ID", help="mark a remembered answer as checked by a human")
@@ -561,12 +593,23 @@ def main():
         confirm(open_memory(memory_path), args.confirm, args.fix, args.date)
         return
 
+    if args.app != DEFAULT_APP:
+        if args.daily or args.holdout:
+            sys.exit("--app only picks which tickets to score. Don't use it with --daily or --holdout.")
+        name = args.app.replace("-", "_")
+        tickets = load(f"{name}_tickets.json")
+        answer_key = load(f"{name}_answer_key.json")
+        # Before any call to Claude, so a mistake in the key costs nothing.
+        problems = check_answer_key(answer_key, tickets, args.app)
+        if problems:
+            sys.exit(f"Fix {name}_answer_key.json first:\n  " + "\n  ".join(problems))
+
     if not os.environ.get("ANTHROPIC_API_KEY"):
         sys.exit("No ANTHROPIC_API_KEY found. Copy .env.example to .env and add your key.")
     global client
     client = anthropic.Anthropic(timeout=60, max_retries=2)  # reads ANTHROPIC_API_KEY automatically
 
-    system_prompt = load("prompt.txt")
+    system_prompt = load(RULES[args.app])
     if args.daily:
         memory = open_memory(memory_path)
         # Before reading the inbox, so this run can't pick up tickets another run is sorting.
@@ -574,12 +617,13 @@ def main():
             print("Another agent run is still going, so this one is stopping.")
             return
         inbox = memory.open_tickets() if args.daily == "postgres" else load(args.daily)
-        if run_daily(system_prompt, inbox, memory, args.date):
+        if run_daily(inbox, memory, args.date):
             sys.exit(1)
         return
 
-    tickets = load("tickets.json")
-    answer_key = load("answer_key.json")
+    if args.app == DEFAULT_APP:
+        tickets = load("tickets.json")
+        answer_key = load("answer_key.json")
     all_tickets = list(tickets)  # every ticket Claude can check for duplicates
 
     if args.holdout:
