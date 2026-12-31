@@ -13,7 +13,7 @@ from unittest import mock
 
 import triage
 from memory import Memory, fingerprint
-from test_triage import GOOD, FakeClaude, text, tool_call
+from test_triage import BOARD_GOOD, GOOD, FakeClaude, text, tool_call
 
 T21 = {"id": 21, "type": "bug", "subject": "Export button does nothing", "description": "Nothing downloads."}
 T24 = {**T21, "id": 24}  # the same ticket coming in again under a new ID
@@ -75,7 +75,7 @@ class MemoryTests(unittest.TestCase):
         log.path = os.path.join(self.tmp, "log.jsonl")  # keep test logs out of your logs/ folder
         with mock.patch.object(triage, "AuditLog", return_value=log), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
-            triage.run_daily("rules", inbox, memory, "2026-12-17")
+            triage.run_daily(inbox, memory, "2026-12-17")
         return out.getvalue()
 
     def test_confirmed_ticket_is_reused_without_calling_claude(self):
@@ -106,11 +106,17 @@ class MemoryTests(unittest.TestCase):
         board_too = {**BOARD, "id": 26, "description": "The export button is grey."}
         m = Memory(self.path)
         m.remember(T21, GOOD, "2026-12-16")
-        m.remember(board_too, GOOD, "2026-12-16")
+        m.remember(board_too, BOARD_GOOD, "2026-12-16")
         self.run_daily(m, [BOARD], replies=[("tool_use", [tool_call("export button")]),
-                                            ("end_turn", [text(GOOD)])])
+                                            ("end_turn", [text(BOARD_GOOD)])])
         found = json.loads(triage.client.sent[1][2]["content"][0]["content"])
         self.assertEqual([t["id"] for t in found], [26])
+
+    def test_each_ticket_gets_its_own_apps_rules(self):
+        with mock.patch.object(triage, "triage", return_value=GOOD) as agent:
+            self.run_daily(Memory(self.path), [T21, BOARD], replies=[])
+        self.assertEqual([call.args[0] for call in agent.call_args_list],
+                         [triage.load("prompt.txt"), triage.load("prompt_front_desk_board.txt")])
 
     def test_confirm_uses_the_database_url_from_the_env_file(self):
         def fake_load_dotenv():

@@ -1,0 +1,80 @@
+{
+  "101": {
+    "type": "working as intended",
+    "priority": "normal",
+    "primary_owner": "Schedule board",
+    "duplicate": "none"
+  },
+  "102": {
+    "type": "bug",
+    "priority": "emergency",
+    "primary_owner": [
+      "Booking",
+      "Schedule board"
+    ],
+    "duplicate": "none"
+  },
+  "103": {
+    "type": "feature request",
+    "priority": "normal",
+    "primary_owner": "Schedule board",
+    "duplicate": "none"
+  },
+  "104": {
+    "type": "working as intended",
+    "priority": "normal",
+    "primary_owner": "Patient pages",
+    "duplicate": "none"
+  },
+  "105": {
+    "type": "bug",
+    "priority": "emergency",
+    "primary_owner": "Billing",
+    "duplicate": "none"
+  },
+  "106": {
+    "type": "working as intended",
+    "priority": "normal",
+    "primary_owner": "Schedule board",
+    "duplicate": "none"
+  },
+  "107": {
+    "type": "bug",
+    "priority": "normal",
+    "primary_owner": "AI assist",
+    "duplicate": "none"
+  },
+  "108": {
+    "type": "needs human decision",
+    "priority": "normal",
+    "primary_owner": "C# API",
+    "duplicate": "none"
+  },
+  "109": {
+    "type": "bug",
+    "priority": "emergency",
+    "primary_owner": [
+      "Booking",
+      "Schedule board"
+    ],
+    "duplicate": "102"
+  },
+  "110": {
+    "type": "needs human decision",
+    "priority": "normal",
+    "primary_owner": "Schedule board",
+    "duplicate": "none"
+  },
+  "111": {
+    "type": "bug",
+    "priority": "emergency",
+    "primary_owner": "C# API",
+    "duplicate": "none"
+  },
+  "112": {
+    "type": "bug",
+    "priority": "normal",
+    "primary_owner": "Schedule board",
+    "duplicate": "none"
+  }
+}

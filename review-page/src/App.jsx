@@ -11,6 +11,17 @@ const FIELDS = [
   { name: "primary_owner", label: "Owner", choices: ["Dayshawn", "Maya"] },
 ];
 
+// Front Desk Board's tickets go to a part of the app, not to a person.
+const COMPONENT = {
+  name: "primary_owner",
+  label: "Component",
+  choices: ["Schedule board", "Booking", "AI assist", "Billing", "Patient pages", "C# API"],
+};
+
+function fieldsFor({ app }) {
+  return app === "front-desk-board" ? FIELDS.map((f) => (f.name === COMPONENT.name ? COMPONENT : f)) : FIELDS;
+}
+
 // For display only: the API still gets the lowercase value.
 function capitalize(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -46,12 +57,14 @@ let lastConfirmed = -CONFIRM_PAUSE;
 function Ticket({ ticket, hidden, onConfirmed, onOutdated }) {
   const { result } = ticket;
   const id = ticket.ticket_ids[0];
+  const fields = fieldsFor(ticket);
+  const ownerLabel = fields.find((f) => f.name === "primary_owner").label;
   const [fixes, setFixes] = useState({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // When the agent gave up, a person has to choose every field before confirming.
   const gaveUp = Boolean(result.needs_human);
-  const unchosen = gaveUp && FIELDS.some(({ name }) => !fixes[name]);
+  const unchosen = gaveUp && fields.some(({ name }) => !fixes[name]);
 
   async function confirm() {
     if (performance.now() - lastConfirmed < CONFIRM_PAUSE) return;
@@ -111,7 +124,7 @@ function Ticket({ ticket, hidden, onConfirmed, onOutdated }) {
             <dl>
               {details.map(({ name, label }) => (
                 <div key={name}>
-                  <dt>{label}</dt>
+                  <dt>{label.replace("Owner", ownerLabel).replace("owner", ownerLabel.toLowerCase())}</dt>
                   <dd>{capitalize(String(result[name]))}</dd>
                 </div>
               ))}
@@ -122,10 +135,10 @@ function Ticket({ ticket, hidden, onConfirmed, onOutdated }) {
 
       <footer>
         {unchosen && (
-          <p className="hint">The agent couldn't sort this ticket. Choose a type, priority and owner to confirm it.</p>
+          <p className="hint">The agent couldn't sort this ticket. Choose a type, priority and {ownerLabel.toLowerCase()} to confirm it.</p>
         )}
         <div className="decision">
-          {FIELDS.map(({ name, label, choices }) => {
+          {fields.map(({ name, label, choices }) => {
             // Keep the agent's own answer in the list even if it isn't a usual choice.
             const options = gaveUp || choices.includes(result[name]) ? choices : [result[name], ...choices];
             return (

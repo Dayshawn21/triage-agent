@@ -17,6 +17,7 @@ TICKETS = [
 ]
 GOOD = {"type": "bug", "duplicate": "none", "priority": "normal", "primary_owner": "Dayshawn",
         "secondary_owner": "none", "owner_clue": "page", "reasoning": "x", "questions": [], "user_story": ""}
+BOARD_GOOD = {**GOOD, "primary_owner": "Booking"}  # Front Desk Board's tickets go to a part of the app
 
 
 class Block(Obj):
@@ -129,6 +130,29 @@ class AgentLoopTests(unittest.TestCase):
                                                     "primary_owner": "maya"})])])
         self.assertEqual((result["type"], result["priority"], result["primary_owner"]),
                          ("bug", "emergency", "Maya"))
+
+    def test_each_app_has_its_own_owners(self):
+        board_ticket = {**TICKETS[1], "app": "front-desk-board"}
+        result = self.run_agent([("end_turn", [text(GOOD)]),  # "Dayshawn" is the demo's, so ask again
+                                 ("end_turn", [text({**GOOD, "primary_owner": "c# api"})])], board_ticket)
+        self.assertEqual(result["primary_owner"], "C# API")
+        self.assertTrue(triage.check_answer(BOARD_GOOD))  # and "Booking" isn't one of the demo's
+
+    def test_the_rules_name_every_owner(self):
+        for app, owners in triage.OWNERS.items():
+            for owner in owners:
+                self.assertIn(owner, triage.load(triage.RULES[app]))
+
+    def test_unfinished_answer_key_is_caught(self):
+        def problems(**changes):
+            key = {"type": "bug", "priority": "normal", "primary_owner": "Booking", "duplicate": "none"}
+            return triage.check_answer_key({"1": key, "2": {**key, **changes}}, TICKETS, "front-desk-board")
+
+        self.assertEqual(problems(), [])
+        self.assertEqual(problems(duplicate="1", primary_owner=["Booking", "C# API"], priority="n/a"), [])
+        for changes in ({"type": "?"}, {"priority": ""}, {"primary_owner": "Maya"}, {"duplicate": "3"}):
+            with self.subTest(changes):
+                self.assertEqual(len(problems(**changes)), 1)
 
     def test_every_step_is_logged(self):
         self.run_agent([("tool_use", [tool_call("insert")]), ("end_turn", [text(GOOD)])])
