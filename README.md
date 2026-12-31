@@ -116,6 +116,8 @@ Get-Content schema.sql, inbox.sql | docker compose exec -T db psql -U postgres -
 
 The password in `compose.yaml` is only for this local practice database.
 
+If you made your database before tickets recorded which app they are about, start the API once before you run the agent. That adds the missing column and keeps your tickets.
+
 ### 3. Start the API
 
 ```powershell
@@ -185,9 +187,9 @@ python -m unittest test_triage.py test_memory.py
 python break_it.py all
 ```
 
-The first command runs 21 tests. The second breaks the agent in 6 ways, such as missing data, a timeout and Claude being down, and shows what it does.
+The first command runs 23 tests. The second breaks the agent in 6 ways, such as missing data, a timeout and Claude being down, and shows what it does.
 
-To test the API, the demo reset and the agent with Postgres, start the database first (step 2 above). These 9 tests make their own database and delete it afterwards, so your tickets are safe.
+To test the API, the demo reset and the agent with Postgres, start the database first (step 2 above). These 13 tests make their own database and delete it afterwards, so your tickets are safe.
 
 ```powershell
 $env:TEST_DATABASE_URL = "postgresql://postgres:localdev@127.0.0.1:6000/triage"

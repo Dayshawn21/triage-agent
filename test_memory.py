@@ -4,6 +4,7 @@ Run:  python -m unittest test_memory.py
 """
 import contextlib
 import io
+import json
 import os
 import shutil
 import tempfile
@@ -16,6 +17,7 @@ from test_triage import GOOD, FakeClaude, text, tool_call
 
 T21 = {"id": 21, "type": "bug", "subject": "Export button does nothing", "description": "Nothing downloads."}
 T24 = {**T21, "id": 24}  # the same ticket coming in again under a new ID
+BOARD = {**T21, "id": 25, "app": "front-desk-board"}  # the same words about another app
 T30 = {"id": 30, "type": "bug", "subject": "Something else", "description": "Different problem."}
 
 
@@ -31,6 +33,12 @@ class MemoryTests(unittest.TestCase):
         messy = {**T21, "subject": "EXPORT button does nothing!!"}
         self.assertEqual(fingerprint(T21), fingerprint(messy))
         self.assertNotEqual(fingerprint(T21), fingerprint(T30))
+
+    def test_same_words_about_another_app_is_another_ticket(self):
+        self.assertNotEqual(fingerprint(T21), fingerprint(BOARD))
+        # Saved before tickets recorded their app: these must keep matching.
+        self.assertEqual(fingerprint(T21), "5160583327")
+        self.assertEqual(fingerprint({**T21, "app": "demo"}), "5160583327")
 
     def test_other_alphabets_get_their_own_fingerprint(self):
         texts = ["保存できない", "Не работает", "🔥", "😀"]
@@ -93,6 +101,16 @@ class MemoryTests(unittest.TestCase):
                                           ("end_turn", [text(GOOD)])])
         found = triage.client.sent[1][2]["content"][0]["content"]
         self.assertEqual(found, "No matching tickets found.")
+
+    def test_duplicate_search_stays_inside_one_app(self):
+        board_too = {**BOARD, "id": 26, "description": "The export button is grey."}
+        m = Memory(self.path)
+        m.remember(T21, GOOD, "2026-12-16")
+        m.remember(board_too, GOOD, "2026-12-16")
+        self.run_daily(m, [BOARD], replies=[("tool_use", [tool_call("export button")]),
+                                            ("end_turn", [text(GOOD)])])
+        found = json.loads(triage.client.sent[1][2]["content"][0]["content"])
+        self.assertEqual([t["id"] for t in found], [26])
 
     def test_confirm_uses_the_database_url_from_the_env_file(self):
         def fake_load_dotenv():

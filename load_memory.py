@@ -15,12 +15,12 @@ with psycopg.connect(DATABASE_URL) as conn:
     for fingerprint, t in tickets.items():
         conn.execute(
             """INSERT INTO tickets (fingerprint, ticket_ids, subject, description,
-                   first_seen, last_seen, result, confirmed, confirmed_on)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                   first_seen, last_seen, result, confirmed, confirmed_on, app)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (fingerprint) DO NOTHING""",
             (fingerprint, t["ticket_ids"], t["subject"], t["description"],
              t["first_seen"], t["last_seen"], Jsonb(t["result"]),
-             t["confirmed"], t["confirmed_on"]))
+             t["confirmed"], t["confirmed_on"], t.get("app", "demo")))
     count = conn.execute("SELECT count(*) FROM tickets").fetchone()[0]
 
 print(f"Tickets in Postgres: {count}")

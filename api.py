@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 from datetime import date
 from typing import Literal
 
@@ -12,7 +13,8 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from demo import demo_limit, restore_samples
-from triage import check_answer, tidy_answer
+from memory import APPS, DEFAULT_APP
+from triage import check_answer, load, tidy_answer
 
 PAGE_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
 if os.environ.get("PAGE_ORIGIN"):  # the hosted page, e.g. https://my-page.onrender.com
@@ -27,7 +29,16 @@ if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):  # Render sets this to the API's 
 DEMO_DAILY_LIMIT = demo_limit()
 DEMO_MAX_DESCRIPTION = 1000
 
-app = FastAPI()
+
+@asynccontextmanager
+async def update_tables(_):
+    """Add any missing columns before the first request, so new code works with an older database."""
+    with connect() as conn:
+        conn.execute(load("inbox.sql"))
+    yield
+
+
+app = FastAPI(lifespan=update_tables)
 
 
 @app.middleware("http")
@@ -116,6 +127,7 @@ class NewTicket(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     # The limits keep one huge ticket from costing a lot or blocking the agent.
     submit_id: str = Field(min_length=1, max_length=100)
+    app: Literal[APPS] = DEFAULT_APP
     type: Literal["bug", "feature"]
     subject: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1, max_length=10_000)
@@ -146,15 +158,15 @@ def create_ticket(ticket: NewTicket):
         if DEMO_DAILY_LIMIT:
             check_demo_limits(conn, ticket)
         conn.execute(
-            """INSERT INTO inbox (submit_id, type, subject, description)
-               VALUES (%s, %s, %s, %s)
+            """INSERT INTO inbox (submit_id, app, type, subject, description)
+               VALUES (%s, %s, %s, %s, %s)
                ON CONFLICT (submit_id) DO NOTHING""",
-            (ticket.submit_id, ticket.type, ticket.subject, ticket.description))
+            (ticket.submit_id, ticket.app, ticket.type, ticket.subject, ticket.description))
         saved = conn.execute(
-            "SELECT id, status, type, subject, description FROM inbox WHERE submit_id = %s",
+            "SELECT id, status, app, type, subject, description FROM inbox WHERE submit_id = %s",
             (ticket.submit_id,)).fetchone()
         # An earlier try was saved, but the person changed the text before retrying.
-        if any(saved[f] != getattr(ticket, f) for f in ("type", "subject", "description")):
+        if any(saved[f] != getattr(ticket, f) for f in ("app", "type", "subject", "description")):
             raise HTTPException(
                 status_code=409,
                 detail=f"Your first try was already saved as ticket #{saved['id']}, without your "

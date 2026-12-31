@@ -5,5 +5,10 @@ CREATE TABLE IF NOT EXISTS inbox (
     subject     TEXT NOT NULL,
     description TEXT NOT NULL,
     status      TEXT NOT NULL DEFAULT 'open',
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    app         TEXT NOT NULL DEFAULT 'demo'
 );
+
+-- Databases made before tickets recorded their app. Safe to run again.
+ALTER TABLE inbox ADD COLUMN IF NOT EXISTS app TEXT NOT NULL DEFAULT 'demo';
+ALTER TABLE IF EXISTS tickets ADD COLUMN IF NOT EXISTS app TEXT NOT NULL DEFAULT 'demo';

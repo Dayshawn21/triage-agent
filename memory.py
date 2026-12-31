@@ -6,6 +6,7 @@ Everything lives in one JSON file (memory.json):
   "tickets": {
     "<fingerprint>": {
       "ticket_ids": [21, 24],          every ID this same ticket has come in under
+      "app": "demo",                   which app the ticket is about
       "subject": "...", "description": "...",
       "first_seen": "2026-12-16", "last_seen": "2026-12-17",
       "result": {...},                 the agent's (or a human's) triage answer
@@ -26,13 +27,25 @@ import os
 import unicodedata
 
 
+DEFAULT_APP = "demo"  # the made-up team the sample tickets are about
+APPS = (DEFAULT_APP, "front-desk-board")  # the apps the API accepts tickets for
+
+
+def app_of(ticket):
+    """The app a ticket is about. Tickets saved before apps were recorded are the demo's."""
+    return ticket.get("app") or DEFAULT_APP
+
+
 def fingerprint(ticket):
-    """Same subject + description (ignoring case and punctuation) = same ticket."""
+    """Same app + subject + description (ignoring case and punctuation) = same ticket."""
     raw = unicodedata.normalize("NFC", f"{ticket['subject']} {ticket['description']}".lower())
     # Keep letters (L), accent marks (M) and numbers (N) from every language.
     kept = "".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in raw)
     # If nothing is left (only emoji, for example), compare the text as it is.
     text = " ".join(kept.split()) or raw.strip()
+    # The demo's tickets leave the app out, so the ones already saved still match.
+    if app_of(ticket) != DEFAULT_APP:
+        text = f"{app_of(ticket)}\n{text}"
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
 
 
@@ -61,7 +74,7 @@ class Memory:
         fp = fingerprint(ticket)
         entry = self.data["tickets"].get(fp)
         if entry is None:
-            entry = {"ticket_ids": [], "subject": ticket["subject"],
+            entry = {"ticket_ids": [], "app": app_of(ticket), "subject": ticket["subject"],
                      "description": ticket["description"], "first_seen": day,
                      "result": None, "confirmed": False, "confirmed_on": None}
             self.data["tickets"][fp] = entry
@@ -111,5 +124,5 @@ class Memory:
 
     def as_tickets(self):
         """Remembered tickets in the same shape as tickets.json, for duplicate search."""
-        return [{"id": e["ticket_ids"][0], "type": "", "subject": e["subject"],
+        return [{"id": e["ticket_ids"][0], "app": app_of(e), "type": "", "subject": e["subject"],
                  "description": e["description"]} for e in self.data["tickets"].values()]
