@@ -1,0 +1,73 @@
+# Runs every test on each pull request, and again when it's merged.
+# The tests use a fake Claude, so this needs no API key and costs nothing.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch: # adds a "Run workflow" button on GitHub
+
+# It only reads the code.
+permissions:
+  contents: read
+
+# A newer push to the same pull request stops the older run.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The actions are pinned to an exact commit, because a tag like v7 can be moved.
+jobs:
+  python:
+    name: Agent and API
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db: # an empty Postgres that only exists during this run
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12" # the same as the Dockerfile
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Agent tests
+        run: python -m unittest test_triage.py test_memory.py
+      - name: Break the agent in 6 ways
+        if: ${{ !cancelled() }}
+        run: python break_it.py all
+      - name: Postgres tests
+        if: ${{ !cancelled() }}
+        run: python -m unittest test_database.py
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/postgres
+
+  page:
+    name: Review page
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: review-page
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: review-page/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

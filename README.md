@@ -197,7 +197,9 @@ Never use a database you care about for the demo, because the reset deletes its 
 
 ## Tests
 
-These use a fake Claude, so they need no API key and cost nothing.
+GitHub runs all of these on every pull request, with a temporary Postgres. They use a fake Claude, so they need no API key and cost nothing.
+
+To run them yourself:
 
 ```powershell
 python -m unittest test_triage.py test_memory.py
