@@ -52,8 +52,8 @@ class SettingsTests(unittest.TestCase):
                 os.environ.pop("RENDER_EXTERNAL_HOSTNAME", None)
             api.check_settings()
 
-    def test_private_copy_needs_a_long_password_to_start(self):
-        for password in ("", "short"):
+    def test_private_copy_needs_a_password_that_works_to_start(self):
+        for password in ("", "short", "x" * 201):
             with self.subTest(password), self.assertRaisesRegex(RuntimeError, "REVIEW_PASSWORD"):
                 self.check(password)
         self.check(PASSWORD)
@@ -206,6 +206,12 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(self.page.post("/logout", headers=login).status_code, 204)
         self.assertEqual(self.page.get("/tickets", headers=login).status_code, 401)
         self.assertEqual(self.page.get("/tickets", headers=other_tab).status_code, 200)
+
+    def test_longest_password_allowed_can_log_in(self):
+        longest = "x" * api.MAX_PASSWORD
+        self.need_password(longest)
+        api.check_settings()
+        self.assertEqual(self.page.post("/login", json={"password": longest}).status_code, 200)
 
     def test_old_logins_stop_working(self):
         self.need_password()

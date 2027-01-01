@@ -36,6 +36,7 @@ DEMO_MAX_DESCRIPTION = 1000
 # on your own computer can leave it out.
 REVIEW_PASSWORD = os.environ.get("REVIEW_PASSWORD", "").strip()
 MIN_PASSWORD = 16  # long enough that guessing over the internet won't work
+MAX_PASSWORD = 200  # the login form refuses anything longer
 # The only requests that work without a login. Everything else needs one, including
 # anything added later.
 OPEN_TO_ALL = {("POST", "/inbox"), ("POST", "/login")}
@@ -43,8 +44,8 @@ OPEN_TO_ALL = {("POST", "/inbox"), ("POST", "/login")}
 
 def check_settings():
     """Stop, rather than start with everyone's reports open to the internet."""
-    if REVIEW_PASSWORD and len(REVIEW_PASSWORD) < MIN_PASSWORD:
-        raise RuntimeError(f"REVIEW_PASSWORD needs at least {MIN_PASSWORD} characters.")
+    if REVIEW_PASSWORD and not MIN_PASSWORD <= len(REVIEW_PASSWORD) <= MAX_PASSWORD:
+        raise RuntimeError(f"REVIEW_PASSWORD needs {MIN_PASSWORD} to {MAX_PASSWORD} characters.")
     if os.environ.get("RENDER_EXTERNAL_HOSTNAME") and not DEMO_DAILY_LIMIT and not REVIEW_PASSWORD:
         raise RuntimeError("Set REVIEW_PASSWORD. Without it, anyone could read the tickets.")
 
@@ -113,7 +114,7 @@ def connect():
 
 
 class Login(BaseModel):
-    password: str = Field(max_length=200)
+    password: str = Field(max_length=MAX_PASSWORD)
 
 
 @app.post("/login")

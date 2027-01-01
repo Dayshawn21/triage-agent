@@ -6,12 +6,17 @@ export const DEMO = import.meta.env.VITE_DEMO === "true";
 // The login lasts until you close the tab, log out, or 12 hours pass.
 const TOKEN = "review-token";
 
-export function isLoggedIn() {
-  return sessionStorage.getItem(TOKEN) !== null;
+// Compare this before and after a request, to spot a reply meant for an older login.
+export function currentLogin() {
+  return sessionStorage.getItem(TOKEN); // null = not logged in
+}
+
+export function forgetLogin() {
+  sessionStorage.removeItem(TOKEN);
 }
 
 async function request(path, options = {}) {
-  const token = sessionStorage.getItem(TOKEN);
+  const token = currentLogin();
   const headers = { ...options.headers, ...(token && { Authorization: `Bearer ${token}` }) };
   let res;
   try {
@@ -23,7 +28,6 @@ async function request(path, options = {}) {
         "If it still doesn't work, ask your admin to check that it's running."
     );
   }
-  if (res.status === 401) sessionStorage.removeItem(TOKEN);
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     const detail = body?.detail;
@@ -47,12 +51,9 @@ export async function logIn(password) {
   sessionStorage.setItem(TOKEN, token);
 }
 
-export async function logOut() {
-  try {
-    await request("/logout", { method: "POST" });
-  } finally {
-    sessionStorage.removeItem(TOKEN); // even if the API didn't answer
-  }
+export function logOut() {
+  request("/logout", { method: "POST" }).catch(() => {}); // this browser forgets it either way
+  forgetLogin(); // now, not after the reply, so a slow reply can't remove a newer login
 }
 
 export function getTickets() {

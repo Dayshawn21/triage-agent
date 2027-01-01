@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { confirmTicket, DEMO, getAgentStatus, getTickets, isLoggedIn, logOut, restoreSamples } from "./api";
+import {
+  confirmTicket, currentLogin, DEMO, forgetLogin, getAgentStatus, getTickets, logOut, restoreSamples,
+} from "./api";
 import Login from "./Login";
 import NewTicket from "./NewTicket";
 import "./App.css";
@@ -69,13 +71,16 @@ function Ticket({ ticket, hidden, onConfirmed, onOutdated }) {
 
   async function confirm() {
     if (performance.now() - lastConfirmed < CONFIRM_PAUSE) return;
+    const login = currentLogin();
     setSaving(true);
     setError("");
     try {
       await confirmTicket(id, result, fixes);
+      if (login !== currentLogin()) return; // you logged out while it was saving
       lastConfirmed = performance.now();
       onConfirmed(id);
     } catch (err) {
+      if (login !== currentLogin()) return;
       setError(err.message);
       setSaving(false);
       // The saved answer changed, so load it. Or your login ended, so ask for it again.
@@ -263,19 +268,24 @@ export default function App() {
   const [wakeTries, setWakeTries] = useState(DEMO ? WAKE_TRIES : 0);
   const [restoring, setRestoring] = useState(false);
   const [loggedOut, setLoggedOut] = useState(false); // the API asked for a login
-  const tickets = loggedOut ? null : loaded; // even if a reply arrives after you log out
+  const tickets = loggedOut ? null : loaded;
   const waking = !tickets && wakeTries > 0;
 
   const refresh = useCallback(() => {
+    const login = currentLogin();
     Promise.all([getTickets(), getAgentStatus()])
       .then(([newTickets, status]) => {
+        if (login !== currentLogin()) return; // this reply is for an older login
         setTickets(newTickets);
         setStuck(status.stuck);
         setError("");
       })
       .catch((err) => {
-        if (err.status === 401) showLogin();
-        else setError(err.message);
+        if (login !== currentLogin()) return;
+        if (err.status === 401) {
+          forgetLogin();
+          showLogin();
+        } else setError(err.message);
       });
   }, []);
 
@@ -334,7 +344,7 @@ export default function App() {
     // Leave it alone if you opened another ticket while this one was saving.
     setOpenId((current) => (current === null || current === id ? next : current));
     setConfirmedId(id);
-    setTickets((current) => current.filter((t) => t.ticket_ids[0] !== id));
+    setTickets((current) => current?.filter((t) => t.ticket_ids[0] !== id) ?? null);
   }
 
   // If the button you used is gone, move to the open ticket, so keyboard users keep their place.
@@ -354,8 +364,8 @@ export default function App() {
       <div className="page-head">
         <h1>Ticket review</h1>
         <Tabs chosen={tab} count={tickets?.length} onChoose={setTab} />
-        {tickets && isLoggedIn() && (
-          <button className="log-out" onClick={() => logOut().catch(() => {}).then(showLogin)}>Log out</button>
+        {tickets && currentLogin() && (
+          <button className="log-out" onClick={() => { logOut(); showLogin(); }}>Log out</button>
         )}
       </div>
       {/* The other tab is hidden, not removed, so nothing you typed is lost. */}
