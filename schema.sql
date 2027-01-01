@@ -10,7 +10,8 @@ CREATE TABLE tickets (
   confirmed_on date,
   app          text NOT NULL DEFAULT 'demo',
   agent_result jsonb,
-  issue_url    text
+  issue_url    text,
+  confirmed_at timestamptz
 );
 
 

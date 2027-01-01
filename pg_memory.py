@@ -70,7 +70,7 @@ class PgMemory:
             """UPDATE tickets SET result = COALESCE(result, '{}') || %s,
                    -- Confirming it again must not replace the agent's own answer.
                    agent_result = CASE WHEN confirmed THEN agent_result ELSE result END,
-                   confirmed = true, confirmed_on = %s
+                   confirmed = true, confirmed_on = %s, confirmed_at = now()
                WHERE %s = ANY(ticket_ids)""", (Jsonb(fixes), day, ticket_id))
         return self.find_by_id(ticket_id)
 

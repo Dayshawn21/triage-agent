@@ -16,6 +16,8 @@ ALTER TABLE IF EXISTS tickets ADD COLUMN IF NOT EXISTS app TEXT NOT NULL DEFAULT
 -- What the agent answered before a person confirmed it, and the GitHub issue made from the ticket.
 ALTER TABLE IF EXISTS tickets ADD COLUMN IF NOT EXISTS agent_result JSONB;
 ALTER TABLE IF EXISTS tickets ADD COLUMN IF NOT EXISTS issue_url TEXT;
+-- confirmed_on has no time, so it can't put one day's tickets in order.
+ALTER TABLE IF EXISTS tickets ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
 
 -- Who sent it, scrambled. Only for the limit on each visitor, and cleared after a day.
 ALTER TABLE inbox ADD COLUMN IF NOT EXISTS visitor TEXT;

@@ -206,7 +206,7 @@ python break_it.py all
 
 The first command runs 27 tests. The second breaks the agent in 6 ways, such as missing data, a timeout and Claude being down, and shows what it does.
 
-To test the API, the demo reset and the agent with Postgres, start the database first (step 2 above). These 32 tests make their own database and delete it afterwards, so your tickets are safe.
+To test the API, the demo reset and the agent with Postgres, start the database first (step 2 above). These 34 tests make their own database and delete it afterwards, so your tickets are safe.
 
 ```powershell
 $env:TEST_DATABASE_URL = "postgresql://postgres:localdev@127.0.0.1:6000/triage"

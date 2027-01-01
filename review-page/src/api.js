@@ -73,11 +73,12 @@ export function getConfirmed() {
   return request("/tickets/confirmed");
 }
 
-export function saveIssue(id, url) {
+// "shown" is the address on screen, so the API can refuse if someone else changed it.
+export function saveIssue(id, shown, url) {
   return request(`/tickets/${id}/issue`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify({ shown, url }),
   });
 }
 

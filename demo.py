@@ -52,7 +52,8 @@ def restore_samples(conn, day):
                    SELECT id FROM unnest(t.ticket_ids) WITH ORDINALITY AS old (id, place)
                    WHERE id <> ALL (EXCLUDED.ticket_ids) ORDER BY place),
                  result = EXCLUDED.result,
-                 confirmed = false, confirmed_on = NULL, agent_result = NULL, issue_url = NULL""",
+                 confirmed = false, confirmed_on = NULL, confirmed_at = NULL,
+                 agent_result = NULL, issue_url = NULL""",
             (fingerprint(t), t["ticket_ids"], t["subject"], t["description"],
              day, day, Jsonb(t["result"])))
 
