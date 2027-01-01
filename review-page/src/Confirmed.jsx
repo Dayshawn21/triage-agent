@@ -27,7 +27,7 @@ function Score({ tickets }) {
   );
 }
 
-function Issue({ ticket, onSaved, onLoginEnded }) {
+function Issue({ ticket, onSaved, onOutdated, onLoginEnded }) {
   const id = ticket.ticket_ids[0];
   const [url, setUrl] = useState("");
   const [saving, setSaving] = useState(false);
@@ -38,13 +38,14 @@ function Issue({ ticket, onSaved, onLoginEnded }) {
     setSaving(true);
     setError("");
     try {
-      const { issue_url } = await saveIssue(id, address);
+      const { issue_url } = await saveIssue(id, ticket.issue_url, address);
       onSaved(id, issue_url);
       setUrl("");
     } catch (err) {
       if (login !== currentLogin()) return;
       if (err.status === 401) onLoginEnded();
       else setError(err.message);
+      if (err.status === 409) onOutdated(); // show what it was changed to
     } finally {
       setSaving(false);
     }
@@ -88,7 +89,7 @@ function Issue({ ticket, onSaved, onLoginEnded }) {
   );
 }
 
-function ConfirmedTicket({ ticket, onSaved, onLoginEnded }) {
+function ConfirmedTicket({ ticket, onSaved, onOutdated, onLoginEnded }) {
   const { result, agent_result: agent } = ticket;
   const id = ticket.ticket_ids[0];
   const changes = changesIn(ticket);
@@ -124,7 +125,7 @@ function ConfirmedTicket({ ticket, onSaved, onLoginEnded }) {
         </div>
       </div>
       {ticket.repo && result.type !== "working as intended" && (
-        <Issue ticket={ticket} onSaved={onSaved} onLoginEnded={onLoginEnded} />
+        <Issue ticket={ticket} onSaved={onSaved} onOutdated={onOutdated} onLoginEnded={onLoginEnded} />
       )}
     </li>
   );
@@ -170,7 +171,13 @@ export default function Confirmed({ onLoginEnded }) {
       <Score tickets={tickets} />
       <ul className="confirmed">
         {tickets.map((t) => (
-          <ConfirmedTicket key={t.ticket_ids[0]} ticket={t} onSaved={saved} onLoginEnded={onLoginEnded} />
+          <ConfirmedTicket
+            key={t.ticket_ids[0]}
+            ticket={t}
+            onSaved={saved}
+            onOutdated={load}
+            onLoginEnded={onLoginEnded}
+          />
         ))}
       </ul>
     </>

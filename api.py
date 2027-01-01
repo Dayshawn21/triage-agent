@@ -225,30 +225,32 @@ def confirm_ticket(ticket_id: int, confirmation: Confirmation):
         if problems:
             raise HTTPException(status_code=400, detail=problems)
         return conn.execute(
-            """UPDATE tickets SET agent_result = result, result = %s, confirmed = true, confirmed_on = %s
+            """UPDATE tickets SET agent_result = result, result = %s, confirmed = true,
+                   confirmed_on = %s, confirmed_at = now()
                WHERE %s = ANY(ticket_ids) RETURNING *""",
             (Jsonb(tidy_answer(result, row["app"])), date.today(), ticket_id)).fetchone()
 
 
 @app.get("/tickets/confirmed")
 def list_confirmed():
-    """Tickets a person has confirmed, newest first."""
+    """Tickets a person has confirmed, newest first. Older ones have no time, so they go last."""
     with connect() as conn:
         rows = conn.execute("""SELECT * FROM tickets WHERE confirmed
-                               ORDER BY confirmed_on DESC, ticket_ids DESC""").fetchall()
+                               ORDER BY confirmed_at DESC NULLS LAST, confirmed_on DESC, ticket_ids DESC""").fetchall()
     return [{**row, "repo": REPOS.get(row["app"])} for row in rows]
 
 
 class Issue(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     url: str = Field(max_length=300)  # empty removes a saved address
+    shown: str | None  # the address that was on the person's screen
 
 
 @app.post("/tickets/{ticket_id}/issue")
 def save_issue(ticket_id: int, issue: Issue):
     """Remember which GitHub issue a ticket became. You make the issue on GitHub yourself."""
     with connect() as conn:
-        row = conn.execute("SELECT app, confirmed FROM tickets WHERE %s = ANY(ticket_ids) FOR UPDATE",
+        row = conn.execute("SELECT app, confirmed, issue_url FROM tickets WHERE %s = ANY(ticket_ids) FOR UPDATE",
                            (ticket_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Ticket not found")
@@ -266,6 +268,9 @@ def save_issue(ticket_id: int, issue: Issue):
                 raise HTTPException(
                     status_code=400, detail=f"Use the issue's address, like https://github.com/{repo}/issues/12")
             url = f"https://github.com/{repo}/issues/{found[1]}"
+        if row["issue_url"] not in (issue.shown, url):  # the same address again is fine
+            raise HTTPException(
+                status_code=409, detail="Someone else changed this ticket's issue. Check it, then try again.")
         conn.execute("UPDATE tickets SET issue_url = %s WHERE %s = ANY(ticket_ids)", (url, ticket_id))
         return {"issue_url": url}
 

@@ -339,7 +339,7 @@ export default function App() {
       <div className="page-head">
         <h1>Ticket review</h1>
         <Tabs chosen={tab} count={tickets?.length} onChoose={setTab} />
-        {tickets && currentLogin() && (
+        {!loggedOut && currentLogin() && (
           <button className="log-out" onClick={() => { logOut(); showLogin(); }}>Log out</button>
         )}
       </div>

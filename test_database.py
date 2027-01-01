@@ -169,7 +169,8 @@ class DatabaseTests(unittest.TestCase):
         self.submit("old")
         self.memory().remember({"id": 1, "subject": "Old", "description": "x"}, GOOD, TODAY)
         for table, column in [("inbox", "app"), ("inbox", "visitor"), ("tickets", "app"),
-                              ("tickets", "agent_result"), ("tickets", "issue_url")]:
+                              ("tickets", "agent_result"), ("tickets", "issue_url"),
+                              ("tickets", "confirmed_at")]:
             self.conn.execute(sql.SQL("ALTER TABLE {} DROP COLUMN {}").format(
                 sql.Identifier(table), sql.Identifier(column)))
         for _ in range(2):  # starting it again must be safe
@@ -390,8 +391,8 @@ class DatabaseTests(unittest.TestCase):
         memory.remember({"id": 1, "app": "front-desk-board", "subject": "One", "description": "x"}, BOARD_GOOD, TODAY)
         memory.remember({"id": 2, "subject": "Two", "description": "x"}, GOOD, TODAY)
 
-        def save(url, ticket_id=1):
-            return self.page.post(f"/tickets/{ticket_id}/issue", json={"url": url})
+        def save(url, ticket_id=1, shown=None):
+            return self.page.post(f"/tickets/{ticket_id}/issue", json={"url": url, "shown": shown})
 
         issue = "https://github.com/Dayshawn21/front-desk-board/issues/12"
         self.assertEqual(save(issue).status_code, 409)  # not confirmed yet
@@ -403,14 +404,40 @@ class DatabaseTests(unittest.TestCase):
                       "https://evil.example/" + issue,
                       "https://github.com/Dayshawn21/front-desk-board/pull/12"):
             with self.subTest(wrong):
-                self.assertEqual(save(wrong).status_code, 400)
+                self.assertEqual(save(wrong, shown=issue).status_code, 400)
         self.assertEqual(save(issue, ticket_id=2).status_code, 400)  # a made-up ticket
         self.assertEqual(save(issue, ticket_id=99).status_code, 404)
 
         shown = {t["ticket_ids"][0]: t for t in self.page.get("/tickets/confirmed").json()}
         self.assertEqual((shown[1]["issue_url"], shown[1]["repo"]), (issue, "Dayshawn21/front-desk-board"))
         self.assertIsNone(shown[2]["repo"])
-        self.assertEqual(save("").json(), {"issue_url": None})
+        self.assertEqual(save("", shown=issue).json(), {"issue_url": None})
+
+    def test_reviewers_cannot_replace_each_others_issue(self):
+        self.memory().remember({"id": 1, "app": "front-desk-board", "subject": "One", "description": "x"},
+                               BOARD_GOOD, TODAY)
+        self.memory().confirm(1, {}, TODAY)
+
+        def save(number, shown=None):
+            address = f"https://github.com/Dayshawn21/front-desk-board/issues/{number}" if number else ""
+            return self.page.post("/tickets/1/issue", json={"url": address, "shown": shown}).status_code
+
+        self.assertEqual(save(12), 200)
+        self.assertEqual(save(13), 409)  # this page still shows no issue
+        self.assertEqual(save(None), 409)
+        self.assertEqual(save(12), 200)  # the same address again, such as a retry, is fine
+        self.assertTrue(self.page.get("/tickets/confirmed").json()[0]["issue_url"].endswith("/12"))
+
+    def test_last_ticket_confirmed_comes_first(self):
+        memory = self.memory()
+        for ticket_id in (20, 100, 5):
+            memory.remember({"id": ticket_id, "subject": f"Ticket {ticket_id}", "description": "x"}, GOOD, TODAY)
+        memory.confirm(5, {}, TODAY)
+        self.conn.execute("UPDATE tickets SET confirmed_at = NULL")  # confirmed before times were kept
+        for ticket_id in (100, 20):
+            self.page.post(f"/tickets/{ticket_id}/confirm", json={"shown": GOOD, "fixes": {}})
+        shown = [t["ticket_ids"][0] for t in self.page.get("/tickets/confirmed").json()]
+        self.assertEqual(shown, [20, 100, 5])
 
     # ------------------------------------------------------------- agent runs
     def run_agent(self, replies):
