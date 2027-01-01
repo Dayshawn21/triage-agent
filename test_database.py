@@ -99,6 +99,15 @@ class DatabaseTests(unittest.TestCase):
         return self.page.post("/inbox", json={"submit_id": submit_id, "type": "bug", "subject": subject,
                                               "description": description, **more})
 
+    def test_api_sets_up_an_empty_database(self):
+        self.conn.execute("DROP TABLE ticket_days, tickets, inbox, logins, wrong_logins")
+        with self.page:  # starting the API creates the tables
+            self.assertEqual(self.submit("first").status_code, 201)
+            self.assertEqual(self.page.get("/tickets").json(), [])
+        self.memory().remember({"id": 1, "subject": "One", "description": "x"}, GOOD, TODAY)
+        with self.page:  # starting it again keeps them
+            self.assertEqual(len(self.page.get("/tickets").json()), 1)
+
     # ------------------------------------------------------------ demo reset
     def test_limit_of_0_never_deletes_tickets(self):
         self.memory().remember({"id": 1, "subject": "Real", "description": "Keep me."}, GOOD, TODAY)

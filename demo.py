@@ -30,10 +30,9 @@ def demo_limit():
 
 def create_tables(conn):
     """Create any tables that are missing. Safe to run again."""
-    if conn.execute("SELECT to_regclass('tickets')").fetchone()[0] is None:
+    if conn.execute("SELECT 1 WHERE to_regclass('tickets') IS NULL").fetchone():
         conn.execute(load("schema.sql"))
     conn.execute(load("inbox.sql"))
-    conn.execute("CREATE TABLE IF NOT EXISTS demo_resets (day date PRIMARY KEY)")
 
 
 def restore_samples(conn, day):
@@ -60,6 +59,7 @@ def restore_samples(conn, day):
 
 def daily_reset(conn, day):
     """Clear the demo once a day. Returns False if today's reset already happened."""
+    conn.execute("CREATE TABLE IF NOT EXISTS demo_resets (day date PRIMARY KEY)")
     first_today = conn.execute(
         "INSERT INTO demo_resets VALUES (%s) ON CONFLICT DO NOTHING RETURNING day",
         (day,)).fetchone()
