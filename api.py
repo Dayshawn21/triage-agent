@@ -17,9 +17,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from demo import demo_limit, restore_samples
+from demo import create_tables, demo_limit, restore_samples
 from memory import APPS, DEFAULT_APP
-from triage import check_answer, load, tidy_answer
+from triage import check_answer, tidy_answer
 
 PAGE_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
 if os.environ.get("PAGE_ORIGIN"):  # the hosted page, e.g. https://my-page.onrender.com
@@ -100,10 +100,10 @@ def visitor_id(request):
 
 @asynccontextmanager
 async def update_tables(_):
-    """Add anything missing before the first request, so new code works with an older database."""
+    """Add anything missing before the first request, so new code works with an empty or older database."""
     check_settings()
     with connect() as conn:
-        conn.execute(load("inbox.sql"))
+        create_tables(conn)
     yield
 
 

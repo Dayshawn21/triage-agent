@@ -1,0 +1,65 @@
+# The private copy on Render, for real reports. Separate from the public demo in
+# render.yaml: it needs its own database and its own Claude API key.
+# GOING_LIVE.md has the steps. Render asks for the two "sync: false" values once.
+#
+# Never add DEMO_DAILY_LIMIT or run demo.py here. The demo deletes its tickets every day.
+services:
+  - type: web
+    name: feedback-api
+    runtime: docker
+    plan: 0.5c-512mb # always on. "free" also works, but it sleeps, so some visitors wait a minute
+    region: ohio
+    autoDeployTrigger: checksPass # only deploy when the GitHub tests pass
+    dockerCommand: uvicorn api:app --host 0.0.0.0 --port 10000
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: REVIEW_PASSWORD
+        generateValue: true # Render makes a long random one. Copy it from the Environment page
+      - key: DATABASE_URL
+        sync: false
+      - key: PAGE_ORIGIN
+        fromService:
+          name: feedback-review
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+  # Every 30 minutes: sorts the waiting reports. With none waiting, it doesn't call Claude.
+  - type: cron
+    name: feedback-agent
+    runtime: docker
+    plan: 0.5c-512mb
+    region: ohio
+    autoDeployTrigger: checksPass
+    schedule: "*/30 * * * *"
+    dockerCommand: python triage.py --daily postgres
+    envVars:
+      - key: DATABASE_URL
+        fromService:
+          name: feedback-api
+          type: web
+          envVarKey: DATABASE_URL
+      - key: ANTHROPIC_API_KEY
+        sync: false
+
+  - type: web
+    name: feedback-review
+    runtime: static
+    rootDir: review-page
+    autoDeployTrigger: checksPass
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    routes:
+      - type: rewrite # there is no report file: the page reads the address and shows the form
+        source: /report
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options # other websites can't show the login inside their own page
+        value: DENY
+    envVars:
+      - key: VITE_API_URL
+        fromService:
+          name: feedback-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
