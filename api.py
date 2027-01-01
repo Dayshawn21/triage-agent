@@ -1,10 +1,13 @@
+import hashlib
+import hmac
 import os
+import secrets
 from contextlib import asynccontextmanager
 from datetime import date
 from typing import Literal
 
 import psycopg
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
@@ -29,16 +32,54 @@ if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):  # Render sets this to the API's 
 DEMO_DAILY_LIMIT = demo_limit()
 DEMO_MAX_DESCRIPTION = 1000
 
+# When this is set, people need it to see or change tickets. The public demo and a copy
+# on your own computer can leave it out.
+REVIEW_PASSWORD = os.environ.get("REVIEW_PASSWORD", "").strip()
+MIN_PASSWORD = 16  # long enough that guessing over the internet won't work
+MAX_PASSWORD = 200  # the login form refuses anything longer
+# The only requests that work without a login. Everything else needs one, including
+# anything added later.
+OPEN_TO_ALL = {("POST", "/inbox"), ("POST", "/login")}
+
+
+def check_settings():
+    """Stop, rather than start with everyone's reports open to the internet."""
+    if REVIEW_PASSWORD and not MIN_PASSWORD <= len(REVIEW_PASSWORD) <= MAX_PASSWORD:
+        raise RuntimeError(f"REVIEW_PASSWORD needs {MIN_PASSWORD} to {MAX_PASSWORD} characters.")
+    if os.environ.get("RENDER_EXTERNAL_HOSTNAME") and not DEMO_DAILY_LIMIT and not REVIEW_PASSWORD:
+        raise RuntimeError("Set REVIEW_PASSWORD. Without it, anyone could read the tickets.")
+
+
+def token_hash(token):
+    """Mixes in the password, so changing the password logs everyone out."""
+    return hmac.new(REVIEW_PASSWORD.encode(), token.encode(), hashlib.sha256).hexdigest()
+
+
+def sent_token(request):
+    kind, _, token = request.headers.get("authorization", "").partition(" ")
+    return token if kind.lower() == "bearer" else ""
+
+
+def require_login(request: Request):
+    if not REVIEW_PASSWORD or (request.method, request.scope["route"].path) in OPEN_TO_ALL:
+        return
+    with connect() as conn:
+        login = conn.execute("SELECT 1 FROM logins WHERE token_hash = %s AND expires_at > now()",
+                             (token_hash(sent_token(request)),)).fetchone()
+    if login is None:
+        raise HTTPException(status_code=401, detail="Log in to review tickets.")
+
 
 @asynccontextmanager
 async def update_tables(_):
-    """Add any missing columns before the first request, so new code works with an older database."""
+    """Add anything missing before the first request, so new code works with an older database."""
+    check_settings()
     with connect() as conn:
         conn.execute(load("inbox.sql"))
     yield
 
 
-app = FastAPI(lifespan=update_tables)
+app = FastAPI(lifespan=update_tables, dependencies=[Depends(require_login)])
 
 
 @app.middleware("http")
@@ -59,7 +100,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=PAGE_ORIGINS,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 # Only answer to the API's own names, so another website can't point its
 # address here and read the tickets.
@@ -70,6 +111,31 @@ DATABASE_URL = os.environ.get(
 
 def connect():
     return psycopg.connect(DATABASE_URL, row_factory=dict_row)
+
+
+class Login(BaseModel):
+    password: str = Field(max_length=MAX_PASSWORD)
+
+
+@app.post("/login")
+def log_in(login: Login):
+    """Trade the password for a token that works for 12 hours."""
+    if not REVIEW_PASSWORD:
+        raise HTTPException(status_code=404, detail="Not Found")
+    # compare_digest takes the same time for any wrong password, so timing gives no hints.
+    if not hmac.compare_digest(login.password.strip().encode(), REVIEW_PASSWORD.encode()):
+        raise HTTPException(status_code=403, detail="That password isn't right.")
+    token = secrets.token_urlsafe(32)
+    with connect() as conn:
+        conn.execute("DELETE FROM logins WHERE expires_at < now()")
+        conn.execute("INSERT INTO logins VALUES (%s, now() + interval '12 hours')", (token_hash(token),))
+    return {"token": token}
+
+
+@app.post("/logout", status_code=204)
+def log_out(request: Request):
+    with connect() as conn:
+        conn.execute("DELETE FROM logins WHERE token_hash = %s", (token_hash(sent_token(request)),))
 
 
 @app.get("/tickets")

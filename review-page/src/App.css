@@ -45,6 +45,17 @@ main {
   border-bottom-color: var(--focus);
 }
 
+.log-out {
+  margin-left: auto;
+  color: var(--text);
+  background: none;
+  border-color: var(--field-border);
+}
+
+.log-out:hover:enabled {
+  background: var(--inset);
+}
+
 .panel {
   display: grid;
   gap: 16px;

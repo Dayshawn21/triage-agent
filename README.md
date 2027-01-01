@@ -134,6 +134,14 @@ npm run dev
 
 Open http://localhost:5173 and submit a ticket.
 
+To try the reviewer login, set a password of 16 to 200 characters before you start the API:
+
+```powershell
+$env:REVIEW_PASSWORD = "your long password"
+```
+
+Reading and confirming tickets then needs the password. Sending a ticket doesn't. On Render, the API won't start without a password unless it's the public demo.
+
 ### 5. Run the agent once, in a third window
 
 ```powershell
@@ -189,7 +197,7 @@ python break_it.py all
 
 The first command runs 27 tests. The second breaks the agent in 6 ways, such as missing data, a timeout and Claude being down, and shows what it does.
 
-To test the API, the demo reset and the agent with Postgres, start the database first (step 2 above). These 14 tests make their own database and delete it afterwards, so your tickets are safe.
+To test the API, the demo reset and the agent with Postgres, start the database first (step 2 above). These 21 tests make their own database and delete it afterwards, so your tickets are safe.
 
 ```powershell
 $env:TEST_DATABASE_URL = "postgresql://postgres:localdev@127.0.0.1:6000/triage"

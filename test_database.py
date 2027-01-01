@@ -20,6 +20,7 @@ from datetime import date
 from unittest import mock
 
 import psycopg
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from psycopg import conninfo, sql
 
@@ -31,6 +32,7 @@ from test_triage import BOARD_GOOD, GOOD, FakeClaude, text
 
 SERVER = os.environ.get("TEST_DATABASE_URL")
 TODAY = date.today().isoformat()
+PASSWORD = "correct horse battery"
 FIXES = {"type": "bug", "priority": "normal", "primary_owner": "Maya"}
 
 
@@ -39,6 +41,26 @@ class DemoLimitTests(unittest.TestCase):
         for value, limit in [("", 0), ("0", 0), ("-5", 0), ("20", 20)]:
             with self.subTest(value), mock.patch.dict(os.environ, DEMO_DAILY_LIMIT=value):
                 self.assertEqual(demo.demo_limit(), limit)
+
+
+class SettingsTests(unittest.TestCase):
+    def check(self, password, limit=0, hosted=True):
+        with mock.patch.object(api, "REVIEW_PASSWORD", password), \
+                mock.patch.object(api, "DEMO_DAILY_LIMIT", limit), \
+                mock.patch.dict(os.environ, {"RENDER_EXTERNAL_HOSTNAME": "x.onrender.com"} if hosted else {}):
+            if not hosted:
+                os.environ.pop("RENDER_EXTERNAL_HOSTNAME", None)
+            api.check_settings()
+
+    def test_private_copy_needs_a_password_that_works_to_start(self):
+        for password in ("", "short", "x" * 201):
+            with self.subTest(password), self.assertRaisesRegex(RuntimeError, "REVIEW_PASSWORD"):
+                self.check(password)
+        self.check(PASSWORD)
+
+    def test_demo_and_your_own_computer_need_no_password(self):
+        self.check("", limit=20)
+        self.check("", hosted=False)
 
 
 @unittest.skipUnless(SERVER, "set TEST_DATABASE_URL to run the Postgres tests")
@@ -52,7 +74,8 @@ class DatabaseTests(unittest.TestCase):
         self.addCleanup(self.conn.close)
         demo.create_tables(self.conn)
 
-        for setting, value in [("DATABASE_URL", self.url), ("DEMO_DAILY_LIMIT", 2)]:
+        for setting, value in [("DATABASE_URL", self.url), ("DEMO_DAILY_LIMIT", 2),
+                               ("REVIEW_PASSWORD", "")]:
             patch = mock.patch.object(api, setting, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -142,6 +165,68 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT app FROM inbox ORDER BY id").fetchall(),
                          [("demo",), ("front-desk-board",)])
         self.assertEqual(self.memory().find_by_id(1)["app"], "demo")
+
+    # ----------------------------------------------------------------- login
+    def need_password(self, password=PASSWORD):
+        patch = mock.patch.object(api, "REVIEW_PASSWORD", password)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def log_in(self):
+        token = self.page.post("/login", json={"password": PASSWORD}).json()["token"]
+        return {"Authorization": f"Bearer {token}"}
+
+    def test_only_sending_a_ticket_works_without_a_login(self):
+        self.need_password()
+        self.memory().remember({"id": 1, "subject": "Private", "description": "x"}, GOOD, TODAY)
+        for headers in ({}, {"Authorization": "Bearer made-up"}, {"Authorization": "Bearer "}):
+            for route in api.app.routes:
+                if not isinstance(route, APIRoute) or route.path in ("/inbox", "/login"):
+                    continue  # APIRoute leaves out FastAPI's own pages, which hold no tickets
+                for method in route.methods:
+                    with self.subTest(f"{method} {route.path}", headers=headers):
+                        reply = self.page.request(method, route.path.replace("{ticket_id}", "1"),
+                                                  headers=headers, json={"shown": GOOD, "fixes": {}})
+                        self.assertEqual(reply.status_code, 401)
+                        self.assertNotIn("Private", reply.text)
+        self.assertFalse(self.memory().find_by_id(1)["confirmed"])
+        self.assertEqual(self.submit("a").status_code, 201)
+
+    def test_logging_in_and_out(self):
+        self.need_password()
+        self.memory().remember({"id": 1, "subject": "Private", "description": "x"}, GOOD, TODAY)
+        self.assertEqual(self.page.post("/login", json={"password": "wrong"}).status_code, 403)
+        self.assertEqual(self.count("logins"), 0)
+
+        login, other_tab = self.log_in(), self.log_in()
+        self.assertEqual(len(self.page.get("/tickets", headers=login).json()), 1)
+        reply = self.page.post("/tickets/1/confirm", headers=login, json={"shown": GOOD, "fixes": {}})
+        self.assertEqual(reply.status_code, 200)
+
+        self.assertEqual(self.page.post("/logout", headers=login).status_code, 204)
+        self.assertEqual(self.page.get("/tickets", headers=login).status_code, 401)
+        self.assertEqual(self.page.get("/tickets", headers=other_tab).status_code, 200)
+
+    def test_longest_password_allowed_can_log_in(self):
+        longest = "x" * api.MAX_PASSWORD
+        self.need_password(longest)
+        api.check_settings()
+        self.assertEqual(self.page.post("/login", json={"password": longest}).status_code, 200)
+
+    def test_old_logins_stop_working(self):
+        self.need_password()
+        login = self.log_in()
+        self.need_password("a brand new password")
+        self.assertEqual(self.page.get("/tickets", headers=login).status_code, 401)
+        self.need_password()
+        self.assertEqual(self.page.get("/tickets", headers=login).status_code, 200)
+        self.conn.execute("UPDATE logins SET expires_at = now() - interval '1 second'")
+        self.assertEqual(self.page.get("/tickets", headers=login).status_code, 401)
+
+    def test_database_never_holds_the_login_itself(self):
+        self.need_password()
+        token = self.log_in()["Authorization"].split()[1]
+        self.assertNotIn(token, str(self.conn.execute("SELECT * FROM logins").fetchall()))
 
     # ----------------------------------------------------------- review list
     def test_emergencies_come_first_then_the_oldest(self):
