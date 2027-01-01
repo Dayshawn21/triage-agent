@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from unittest import mock
 
@@ -227,6 +228,80 @@ class DatabaseTests(unittest.TestCase):
         self.need_password()
         token = self.log_in()["Authorization"].split()[1]
         self.assertNotIn(token, str(self.conn.execute("SELECT * FROM logins").fetchall()))
+
+    # ---------------------------------------------------------------- limits
+    def private_copy(self):
+        """Like the private copy on Render: a password, no demo limit, and a proxy in front."""
+        self.need_password()
+        for patch in (mock.patch.object(api, "DEMO_DAILY_LIMIT", 0),
+                      mock.patch.dict(os.environ, {"RENDER_EXTERNAL_HOSTNAME": "x.onrender.com"})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def send(self, submit_id, visitor="203.0.113.1", **headers):
+        return self.page.post("/inbox", headers={"CF-Connecting-IP": visitor, **headers}, json={
+            "submit_id": submit_id, "type": "bug", "subject": "x", "description": "x",
+            "app": "front-desk-board"}).status_code
+
+    def guess(self, password, visitor="203.0.113.1", **headers):
+        return self.page.post("/login", json={"password": password},
+                              headers={"CF-Connecting-IP": visitor, **headers}).status_code
+
+    def test_one_visitor_cannot_send_too_many_reports(self):
+        self.private_copy()
+        for n in range(api.VISITOR_REPORTS):
+            self.assertEqual(self.send(f"a{n}"), 201)
+        self.assertEqual(self.send("a0"), 201)  # retrying one that was saved is fine
+        self.assertEqual(self.send("one more"), 429)
+        self.assertEqual(self.send("faked", **{"X-Forwarded-For": "198.51.100.9"}), 429)
+        self.assertEqual(self.send("someone else", visitor="203.0.113.2"), 201)
+        self.assertEqual(self.send("reviewer", **self.log_in()), 201)
+
+        self.conn.execute("UPDATE inbox SET created_at = now() - interval '25 hours'")
+        self.assertEqual(self.send("next day"), 201)
+
+    def test_everyone_together_cannot_send_too_many_reports(self):
+        self.private_copy()
+        with mock.patch.object(api, "DAILY_REPORTS", 2):
+            self.assertEqual([self.send(f"r{n}", visitor=f"203.0.113.{n}") for n in range(3)], [201, 201, 429])
+
+    def test_visitor_addresses_are_scrambled_and_then_cleared(self):
+        self.private_copy()
+        self.send("old")
+        self.assertNotIn("203.0.113.1", str(self.conn.execute("SELECT * FROM inbox").fetchall()))
+        self.conn.execute("UPDATE inbox SET created_at = now() - interval '25 hours'")
+        self.send("new", visitor="203.0.113.2")
+        self.assertEqual(self.conn.execute("SELECT submit_id FROM inbox WHERE visitor IS NULL").fetchall(),
+                         [("old",)])
+
+    def test_one_home_with_ipv6_counts_as_one_visitor(self):
+        self.private_copy()
+        for n in range(api.VISITOR_REPORTS):
+            self.assertEqual(self.send(f"a{n}", visitor=f"2001:db8:1:1::{n + 1}"), 201)
+        self.assertEqual(self.send("same home", visitor="2001:db8:1:1:ffff::9"), 429)
+        self.assertEqual(self.send("another home", visitor="2001:db8:1:2::1"), 201)
+
+    def test_spam_trap(self):
+        self.private_copy()
+        self.assertEqual(self.submit("bot", website="http://spam.example").status_code, 400)
+        self.assertEqual(self.count("inbox"), 0)
+        self.assertEqual(self.submit("person", website="").status_code, 201)
+
+    def test_wrong_passwords_are_limited(self):
+        self.private_copy()
+        for _ in range(api.WRONG_LOGINS):
+            self.assertEqual(self.guess("wrong"), 403)
+        self.assertEqual(self.guess(PASSWORD), 429)  # a lucky guess must not work either
+        self.assertEqual(self.guess(PASSWORD, **{"X-Forwarded-For": "198.51.100.9"}), 429)
+        self.assertEqual(self.guess(PASSWORD, visitor="203.0.113.2"), 200)
+        self.conn.execute("UPDATE wrong_logins SET tried_at = now() - interval '16 minutes'")
+        self.assertEqual(self.guess(PASSWORD), 200)
+
+    def test_guesses_sent_together_cannot_beat_the_limit(self):
+        self.private_copy()
+        with ThreadPoolExecutor(12) as pool:
+            replies = list(pool.map(self.guess, ["wrong"] * 12))
+        self.assertEqual(replies.count(403), api.WRONG_LOGINS)
 
     # ----------------------------------------------------------- review list
     def test_emergencies_come_first_then_the_oldest(self):

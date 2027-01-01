@@ -13,8 +13,17 @@ CREATE TABLE IF NOT EXISTS inbox (
 ALTER TABLE inbox ADD COLUMN IF NOT EXISTS app TEXT NOT NULL DEFAULT 'demo';
 ALTER TABLE IF EXISTS tickets ADD COLUMN IF NOT EXISTS app TEXT NOT NULL DEFAULT 'demo';
 
+-- Who sent it, scrambled. Only for the limit on each visitor, and cleared after a day.
+ALTER TABLE inbox ADD COLUMN IF NOT EXISTS visitor TEXT;
+
 -- Reviewers who are logged in. Only a hash of each login is kept, so reading this table lets nobody in.
 CREATE TABLE IF NOT EXISTS logins (
     token_hash  TEXT PRIMARY KEY,
     expires_at  TIMESTAMPTZ NOT NULL
+);
+
+-- Wrong passwords, to slow down guessing. Cleared after 15 minutes.
+CREATE TABLE IF NOT EXISTS wrong_logins (
+    visitor     TEXT NOT NULL,
+    tried_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );

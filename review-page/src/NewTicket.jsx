@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { createTicket, DEMO } from "./api";
 
-const EMPTY = { type: "bug", subject: "", description: "" };
+const EMPTY = { type: "bug", subject: "", description: "", website: "" };
 
-export default function NewTicket() {
+// With "reportFor", this is the public form for one app. Without it, it's the reviewer's form.
+export default function NewTicket({ reportFor }) {
+  const [app, setApp] = useState(reportFor ?? "demo");
   const [form, setForm] = useState(EMPTY);
   // One id per ticket. Retrying a failed send reuses it, so the API won't save it twice.
   const [submitId, setSubmitId] = useState(() => crypto.randomUUID());
@@ -21,12 +23,13 @@ export default function NewTicket() {
     setError("");
     setSavedId(null);
     try {
-      const saved = await createTicket({ ...form, submit_id: submitId });
+      const saved = await createTicket({ ...form, app, submit_id: submitId });
       setSavedId(saved.id);
       setForm(EMPTY);
       setSubmitId(crypto.randomUUID()); // the next ticket needs its own id
     } catch (err) {
       setError(err.message);
+      setForm((current) => ({ ...current, website: "" })); // you can't see this box to empty it
       // The first try was saved without the latest edits, so this version needs its own id.
       if (err.status === 409) setSubmitId(crypto.randomUUID());
     } finally {
@@ -36,20 +39,29 @@ export default function NewTicket() {
 
   return (
     <form className="card new-ticket" onSubmit={submit}>
-      <h2>New ticket</h2>
+      {!reportFor && <h2>New ticket</h2>}
+      {!reportFor && !DEMO && (
+        <label>
+          App
+          <select value={app} disabled={saving} onChange={(e) => setApp(e.target.value)}>
+            <option value="demo">Sample team</option>
+            <option value="front-desk-board">Front Desk Board</option>
+          </select>
+        </label>
+      )}
       <label>
         Type
         <select name="type" value={form.type} disabled={saving} onChange={update}>
-          <option value="bug">Bug</option>
-          <option value="feature">Feature</option>
+          <option value="bug">{reportFor ? "Something is broken" : "Bug"}</option>
+          <option value="feature">{reportFor ? "An idea" : "Feature"}</option>
         </select>
       </label>
       <label>
-        Subject
+        {reportFor ? "Short summary" : "Subject"}
         <input name="subject" value={form.subject} disabled={saving} onChange={update} maxLength={200} required />
       </label>
       <label>
-        Description
+        {reportFor ? "What happened, and what did you expect?" : "Description"}
         <textarea
           name="description"
           rows="4"
@@ -60,15 +72,20 @@ export default function NewTicket() {
           required
         />
       </label>
-      <button disabled={saving}>{saving ? "Submitting…" : "Submit ticket"}</button>
+      {/* A spam trap. Bots fill it in, and the API refuses any ticket that has it. */}
+      <label className="trap" aria-hidden="true">
+        Leave this empty
+        <input name="website" value={form.website} onChange={update} tabIndex={-1} autoComplete="off" />
+      </label>
+      <button disabled={saving}>{saving ? "Sending…" : reportFor ? "Send report" : "Submit ticket"}</button>
       {savedId !== null && (
         <p className="notice notice-success" role="status">
-          Ticket #{savedId} submitted. {DEMO
+          {reportFor ? "Thank you. Your report was sent." : `Ticket #${savedId} submitted. ${DEMO
             ? "The agent runs every 30 minutes, so check back soon to see its answer."
-            : "It will show up for review after the agent sorts it."}
+            : "It will show up for review after the agent sorts it."}`}
         </p>
       )}
-      {error && <p className="notice notice-danger" role="alert">Could not submit: {error}</p>}
+      {error && <p className="notice notice-danger" role="alert">Could not send: {error}</p>}
     </form>
   );
 }
