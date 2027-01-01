@@ -101,6 +101,9 @@ def run_daily(inbox, memory_path, day):
     triage.run_daily(inbox, Memory(memory_path), day)
 
 
+crashes = []
+
+
 def attempt(label, fn):
     """Run fn and report a crash instead of stopping the drill."""
     print(f"\n>>> {label}")
@@ -111,6 +114,7 @@ def attempt(label, fn):
         frames = traceback.extract_tb(error.__traceback__)
         agent = [f for f in frames if os.path.basename(f.filename) in ("triage.py", "memory.py")]
         frame = (agent or frames)[-1]
+        crashes.append(label)
         print(f">>> CRASHED: {type(error).__name__}: {error}")
         print(f">>> last agent line: {os.path.basename(frame.filename)} line {frame.lineno}: {frame.line}")
 
@@ -251,3 +255,5 @@ if __name__ == "__main__":
         print(f"# Scenario {pick}: {fn.__doc__.strip()}")
         print("#" * 60)
         fn()
+    if crashes:  # so an automatic check shows as failed
+        sys.exit(f"\nCrashed: {'; '.join(crashes)}")
