@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import ipaddress
 import os
+import re
 import secrets
 from contextlib import asynccontextmanager
 from datetime import date
@@ -32,6 +33,9 @@ if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):  # Render sets this to the API's 
 # Every ticket costs money, because Claude reads it.
 DEMO_DAILY_LIMIT = demo_limit()
 DEMO_MAX_DESCRIPTION = 1000
+
+# Where each app's issues go. The demo's tickets are made up, so they have no repository.
+REPOS = {"front-desk-board": "Dayshawn21/front-desk-board"}
 
 # When this is set, people need it to see or change tickets. The public demo and a copy
 # on your own computer can leave it out.
@@ -149,7 +153,8 @@ def log_in(login: Login, request: Request):
     visitor = visitor_id(request)
     with connect() as conn:
         # One at a time, so many guesses sent together can't all get in under the limit.
-        conn.execute("SELECT pg_advisory_xact_lock(2)")
+        # Not lock 2: the agent holds that for its whole run, so logging in would have to wait.
+        conn.execute("SELECT pg_advisory_xact_lock(3)")
         conn.execute("DELETE FROM wrong_logins WHERE tried_at < now() - interval '15 minutes'")
         wrong = conn.execute("SELECT count(*) AS total FROM wrong_logins WHERE visitor = %s",
                              (visitor,)).fetchone()["total"]
@@ -220,9 +225,49 @@ def confirm_ticket(ticket_id: int, confirmation: Confirmation):
         if problems:
             raise HTTPException(status_code=400, detail=problems)
         return conn.execute(
-            """UPDATE tickets SET result = %s, confirmed = true, confirmed_on = %s
+            """UPDATE tickets SET agent_result = result, result = %s, confirmed = true, confirmed_on = %s
                WHERE %s = ANY(ticket_ids) RETURNING *""",
             (Jsonb(tidy_answer(result, row["app"])), date.today(), ticket_id)).fetchone()
+
+
+@app.get("/tickets/confirmed")
+def list_confirmed():
+    """Tickets a person has confirmed, newest first."""
+    with connect() as conn:
+        rows = conn.execute("""SELECT * FROM tickets WHERE confirmed
+                               ORDER BY confirmed_on DESC, ticket_ids DESC""").fetchall()
+    return [{**row, "repo": REPOS.get(row["app"])} for row in rows]
+
+
+class Issue(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    url: str = Field(max_length=300)  # empty removes a saved address
+
+
+@app.post("/tickets/{ticket_id}/issue")
+def save_issue(ticket_id: int, issue: Issue):
+    """Remember which GitHub issue a ticket became. You make the issue on GitHub yourself."""
+    with connect() as conn:
+        row = conn.execute("SELECT app, confirmed FROM tickets WHERE %s = ANY(ticket_ids) FOR UPDATE",
+                           (ticket_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Ticket not found")
+        if not row["confirmed"]:
+            raise HTTPException(status_code=409, detail="Confirm this ticket first.")
+        repo = REPOS.get(row["app"])
+        if repo is None:
+            raise HTTPException(status_code=400, detail="This ticket's app has no GitHub repository.")
+        url = None
+        if issue.url:
+            # Only this repository's issues, so the page never links anywhere else.
+            found = re.fullmatch(rf"https://github\.com/{re.escape(repo)}/issues/([0-9]+)(?:[?#].*)?",
+                                 issue.url, re.IGNORECASE)
+            if found is None:
+                raise HTTPException(
+                    status_code=400, detail=f"Use the issue's address, like https://github.com/{repo}/issues/12")
+            url = f"https://github.com/{repo}/issues/{found[1]}"
+        conn.execute("UPDATE tickets SET issue_url = %s WHERE %s = ANY(ticket_ids)", (url, ticket_id))
+        return {"issue_url": url}
 
 
 class NewTicket(BaseModel):

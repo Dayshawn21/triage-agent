@@ -69,6 +69,18 @@ export function confirmTicket(id, shown, fixes) {
   });
 }
 
+export function getConfirmed() {
+  return request("/tickets/confirmed");
+}
+
+export function saveIssue(id, url) {
+  return request(`/tickets/${id}/issue`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+}
+
 export function createTicket(ticket) {
   return request("/inbox", {
     method: "POST",

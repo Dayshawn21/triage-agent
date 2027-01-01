@@ -3,41 +3,11 @@ import { flushSync } from "react-dom";
 import {
   confirmTicket, currentLogin, DEMO, forgetLogin, getAgentStatus, getTickets, logOut, restoreSamples,
 } from "./api";
+import Confirmed from "./Confirmed";
+import { capitalize, fieldsFor, KINDS } from "./fields";
 import Login from "./Login";
 import NewTicket from "./NewTicket";
 import "./App.css";
-
-// The fields you can correct before confirming, and the values the API accepts.
-const FIELDS = [
-  { name: "type", label: "Type", choices: ["bug", "feature request", "working as intended", "needs human decision"] },
-  { name: "priority", label: "Priority", choices: ["normal", "emergency"] },
-  { name: "primary_owner", label: "Owner", choices: ["Dayshawn", "Maya"] },
-];
-
-// Front Desk Board's tickets go to a part of the app, not to a person.
-const COMPONENT = {
-  name: "primary_owner",
-  label: "Component",
-  choices: ["Schedule board", "Booking", "AI assist", "Billing", "Patient pages", "C# API"],
-};
-
-function fieldsFor({ app }) {
-  return app === "front-desk-board" ? FIELDS.map((f) => (f.name === COMPONENT.name ? COMPONENT : f)) : FIELDS;
-}
-
-// For display only: the API still gets the lowercase value.
-function capitalize(text) {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-// The filter buttons, in order. The style names are in App.css.
-const KINDS = [
-  { value: "bug", label: "Bugs", style: "kind-bug" },
-  { value: "feature request", label: "Feature requests", style: "kind-feature" },
-  { value: "working as intended", label: "Working as intended", style: "kind-intended" },
-  { value: "needs human decision", label: "Needs human decision", style: "kind-decision" },
-  { value: "not sorted", label: "Not sorted", style: "kind-unsorted" },
-];
 
 // The agent's saved answer decides this, so a ticket stays put while you correct it.
 function kindOf({ result }) {
@@ -198,6 +168,7 @@ function TicketRow({ ticket, open, onOpen }) {
 
 const TABS = [
   { value: "review", label: "Review tickets" },
+  { value: "confirmed", label: "Confirmed" },
   { value: "new", label: "New ticket" },
 ];
 
@@ -205,9 +176,10 @@ function Tabs({ chosen, count, onChoose }) {
   // The arrow keys switch tabs, as people using a keyboard expect.
   function onKeyDown(e) {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    const other = TABS.find(({ value }) => value !== chosen).value;
-    onChoose(other);
-    document.getElementById(`tab-${other}`).focus();
+    const step = e.key === "ArrowRight" ? 1 : TABS.length - 1;
+    const next = TABS[(TABS.findIndex(({ value }) => value === chosen) + step) % TABS.length].value;
+    onChoose(next);
+    document.getElementById(`tab-${next}`).focus();
   }
   return (
     <div className="tabs" role="tablist" aria-label="Pages" onKeyDown={onKeyDown}>
@@ -282,10 +254,8 @@ export default function App() {
       })
       .catch((err) => {
         if (login !== currentLogin()) return;
-        if (err.status === 401) {
-          forgetLogin();
-          showLogin();
-        } else setError(err.message);
+        if (err.status === 401) loginEnded();
+        else setError(err.message);
       });
   }, []);
 
@@ -294,6 +264,11 @@ export default function App() {
     setTickets(null); // don't leave private tickets on the screen
     setError("");
     setStuck(0);
+  }
+
+  function loginEnded() {
+    forgetLogin();
+    showLogin();
   }
 
   useEffect(() => {
@@ -387,7 +362,7 @@ export default function App() {
         {error && !waking && (
           <p className="notice notice-danger" role="alert">Could not refresh: {error}</p>
         )}
-        {loggedOut && <Login onLoggedIn={() => setLoggedOut(false)} />}
+        {loggedOut && tab === "review" && <Login onLoggedIn={() => setLoggedOut(false)} />}
         {!tickets && !loggedOut && (waking || !error) && (
           <p className="card empty" role="status">
             {DEMO ? "Waking up the demo. This can take about a minute…" : "Loading tickets…"}
@@ -435,6 +410,12 @@ export default function App() {
             </div>
           </div>
         )}
+      </div>
+      {/* Loaded each time you open it, so it always has the tickets you just confirmed. */}
+      <div id="panel-confirmed" className="panel" role="tabpanel" aria-labelledby="tab-confirmed" hidden={tab !== "confirmed"}>
+        {tab === "confirmed" && (loggedOut
+          ? <Login onLoggedIn={() => setLoggedOut(false)} />
+          : <Confirmed onLoginEnded={loginEnded} />)}
       </div>
       <div id="panel-new" role="tabpanel" aria-labelledby="tab-new" hidden={tab !== "new"}>
         <NewTicket />

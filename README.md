@@ -134,6 +134,8 @@ npm run dev
 
 Open http://localhost:5173 and submit a ticket.
 
+After you confirm a ticket, it moves to the Confirmed tab. That tab shows how often the agent was right, and for my own apps it links to a GitHub issue that's already filled in. You check and submit the issue on GitHub yourself.
+
 To try the reviewer login, set a password of 16 to 200 characters before you start the API:
 
 ```powershell
@@ -204,11 +206,18 @@ python break_it.py all
 
 The first command runs 27 tests. The second breaks the agent in 6 ways, such as missing data, a timeout and Claude being down, and shows what it does.
 
-To test the API, the demo reset and the agent with Postgres, start the database first (step 2 above). These 28 tests make their own database and delete it afterwards, so your tickets are safe.
+To test the API, the demo reset and the agent with Postgres, start the database first (step 2 above). These 32 tests make their own database and delete it afterwards, so your tickets are safe.
 
 ```powershell
 $env:TEST_DATABASE_URL = "postgresql://postgres:localdev@127.0.0.1:6000/triage"
 python -m unittest test_database.py
+```
+
+To test the links that fill in a GitHub issue:
+
+```powershell
+cd review-page
+npm test
 ```
 
 To score the agent against my answer key (this calls Claude and costs money):

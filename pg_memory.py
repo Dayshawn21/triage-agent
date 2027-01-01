@@ -18,7 +18,7 @@ class PgMemory:
 
         Two runs at once would both pay Claude to sort the same tickets. Postgres
         frees the lock when this connection closes, even after a crash.
-        (Lock 1 is the API's, for the demo limit.)
+        (Locks 1 and 3 are the API's, for the report and login limits.)
         """
         return self.conn.execute("SELECT pg_try_advisory_lock(2) AS ok").fetchone()["ok"]
 
@@ -68,6 +68,8 @@ class PgMemory:
     def confirm(self, ticket_id, fixes, day):
         self.conn.execute(
             """UPDATE tickets SET result = COALESCE(result, '{}') || %s,
+                   -- Confirming it again must not replace the agent's own answer.
+                   agent_result = CASE WHEN confirmed THEN agent_result ELSE result END,
                    confirmed = true, confirmed_on = %s
                WHERE %s = ANY(ticket_ids)""", (Jsonb(fixes), day, ticket_id))
         return self.find_by_id(ticket_id)
