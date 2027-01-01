@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import ipaddress
 import os
 import secrets
 from contextlib import asynccontextmanager
@@ -37,6 +38,10 @@ DEMO_MAX_DESCRIPTION = 1000
 REVIEW_PASSWORD = os.environ.get("REVIEW_PASSWORD", "").strip()
 MIN_PASSWORD = 16  # long enough that guessing over the internet won't work
 MAX_PASSWORD = 200  # the login form refuses anything longer
+# Limits for a copy with a password. Every report costs money, because Claude reads it.
+DAILY_REPORTS = 30  # from everyone together, in 24 hours
+VISITOR_REPORTS = 5  # from one visitor, in 24 hours
+WRONG_LOGINS = 5  # from one visitor, in 15 minutes
 # The only requests that work without a login. Everything else needs one, including
 # anything added later.
 OPEN_TO_ALL = {("POST", "/inbox"), ("POST", "/login")}
@@ -60,14 +65,33 @@ def sent_token(request):
     return token if kind.lower() == "bearer" else ""
 
 
+def logged_in(conn, request):
+    return conn.execute("SELECT 1 FROM logins WHERE token_hash = %s AND expires_at > now()",
+                        (token_hash(sent_token(request)),)).fetchone() is not None
+
+
 def require_login(request: Request):
     if not REVIEW_PASSWORD or (request.method, request.scope["route"].path) in OPEN_TO_ALL:
         return
     with connect() as conn:
-        login = conn.execute("SELECT 1 FROM logins WHERE token_hash = %s AND expires_at > now()",
-                             (token_hash(sent_token(request)),)).fetchone()
-    if login is None:
-        raise HTTPException(status_code=401, detail="Log in to review tickets.")
+        if not logged_in(conn, request):
+            raise HTTPException(status_code=401, detail="Log in to review tickets.")
+
+
+def visitor_id(request):
+    """The same text for every request from one visitor. It doesn't reveal their address."""
+    address = request.client.host
+    if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
+        # On Render, client.host is Render's own proxy. Cloudflare sets this header itself.
+        # Don't use X-Forwarded-For: visitors can put a made-up address in it.
+        address = request.headers.get("cf-connecting-ip") or address
+    try:
+        ip = ipaddress.ip_address(address)
+        if ip.version == 6:  # one home gets a whole /64 block, so count the block as one visitor
+            address = str(ipaddress.ip_network((ip, 64), strict=False))
+    except ValueError:
+        pass  # not an IP address, so use it as it is
+    return token_hash(f"visitor {address}")
 
 
 @asynccontextmanager
@@ -118,12 +142,25 @@ class Login(BaseModel):
 
 
 @app.post("/login")
-def log_in(login: Login):
+def log_in(login: Login, request: Request):
     """Trade the password for a token that works for 12 hours."""
     if not REVIEW_PASSWORD:
         raise HTTPException(status_code=404, detail="Not Found")
-    # compare_digest takes the same time for any wrong password, so timing gives no hints.
-    if not hmac.compare_digest(login.password.strip().encode(), REVIEW_PASSWORD.encode()):
+    visitor = visitor_id(request)
+    with connect() as conn:
+        # One at a time, so many guesses sent together can't all get in under the limit.
+        conn.execute("SELECT pg_advisory_xact_lock(2)")
+        conn.execute("DELETE FROM wrong_logins WHERE tried_at < now() - interval '15 minutes'")
+        wrong = conn.execute("SELECT count(*) AS total FROM wrong_logins WHERE visitor = %s",
+                             (visitor,)).fetchone()["total"]
+        if wrong >= WRONG_LOGINS:  # even for the right password, or guessing could go on
+            raise HTTPException(
+                status_code=429, detail="Too many wrong passwords. Wait 15 minutes, then try again.")
+        # compare_digest takes the same time for any wrong password, so timing gives no hints.
+        right = hmac.compare_digest(login.password.strip().encode(), REVIEW_PASSWORD.encode())
+        if not right:
+            conn.execute("INSERT INTO wrong_logins (visitor) VALUES (%s)", (visitor,))
+    if not right:  # out here, because an error inside "with" would undo the INSERT
         raise HTTPException(status_code=403, detail="That password isn't right.")
     token = secrets.token_urlsafe(32)
     with connect() as conn:
@@ -197,11 +234,12 @@ class NewTicket(BaseModel):
     type: Literal["bug", "feature"]
     subject: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1, max_length=10_000)
+    website: str = ""  # a spam trap: people can't see this box, but spam bots fill in everything
 
 
-def check_demo_limits(conn, ticket):
-    """Refuse a ticket that would go over the public demo's limits."""
-    if len(ticket.description) > DEMO_MAX_DESCRIPTION:
+def check_limits(conn, ticket, request):
+    """Refuse a ticket that would go over the limits. A copy on your own computer has none."""
+    if DEMO_DAILY_LIMIT and len(ticket.description) > DEMO_MAX_DESCRIPTION:
         raise HTTPException(
             status_code=400,
             detail=f"Descriptions in this demo can have up to {DEMO_MAX_DESCRIPTION} characters.")
@@ -211,23 +249,36 @@ def check_demo_limits(conn, ticket):
         """SELECT count(*) AS total FROM inbox
            WHERE created_at > now() - interval '24 hours' AND submit_id <> %s""",
         (ticket.submit_id,)).fetchone()["total"]
-    if sent >= DEMO_DAILY_LIMIT:
+    if sent >= (DEMO_DAILY_LIMIT or DAILY_REPORTS):
         raise HTTPException(
             status_code=429,
             detail="This demo has reached its ticket limit for today. "
-                   "You can still review and confirm the tickets here.")
+                   "You can still review and confirm the tickets here." if DEMO_DAILY_LIMIT else
+                   "We've reached the limit for reports today. Please try again tomorrow.")
+    if not REVIEW_PASSWORD or logged_in(conn, request):
+        return
+    conn.execute("UPDATE inbox SET visitor = NULL WHERE created_at < now() - interval '24 hours'")
+    sent = conn.execute("SELECT count(*) AS total FROM inbox WHERE visitor = %s AND submit_id <> %s",
+                        (visitor_id(request), ticket.submit_id)).fetchone()["total"]
+    if sent >= VISITOR_REPORTS:
+        raise HTTPException(
+            status_code=429, detail="You've sent several reports today, thank you. Please try again tomorrow.")
 
 
 @app.post("/inbox", status_code=201)
-def create_ticket(ticket: NewTicket):
+def create_ticket(ticket: NewTicket, request: Request):
+    if ticket.website:
+        # Say so, in case a password manager filled it in. The page empties it for the next try.
+        raise HTTPException(status_code=400, detail="This looked like spam, so it wasn't saved. Please send it again.")
     with connect() as conn:
-        if DEMO_DAILY_LIMIT:
-            check_demo_limits(conn, ticket)
+        if DEMO_DAILY_LIMIT or REVIEW_PASSWORD:
+            check_limits(conn, ticket, request)
         conn.execute(
-            """INSERT INTO inbox (submit_id, app, type, subject, description)
-               VALUES (%s, %s, %s, %s, %s)
+            """INSERT INTO inbox (submit_id, app, type, subject, description, visitor)
+               VALUES (%s, %s, %s, %s, %s, %s)
                ON CONFLICT (submit_id) DO NOTHING""",
-            (ticket.submit_id, ticket.app, ticket.type, ticket.subject, ticket.description))
+            (ticket.submit_id, ticket.app, ticket.type, ticket.subject, ticket.description,
+             visitor_id(request) if REVIEW_PASSWORD else None))
         saved = conn.execute(
             "SELECT id, status, app, type, subject, description FROM inbox WHERE submit_id = %s",
             (ticket.submit_id,)).fetchone()

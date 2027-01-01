@@ -367,6 +367,25 @@ h3 {
   padding: 24px;
 }
 
+/* Off the screen, not hidden, because some bots skip hidden boxes. */
+.trap {
+  position: absolute;
+  left: -9999px;
+}
+
+.report {
+  max-width: 672px;
+}
+
+.report .new-ticket {
+  width: 100%;
+  max-width: none;
+}
+
+.report a {
+  color: var(--focus);
+}
+
 /* Form controls */
 label {
   display: grid;

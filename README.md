@@ -140,7 +140,14 @@ To try the reviewer login, set a password of 16 to 200 characters before you sta
 $env:REVIEW_PASSWORD = "your long password"
 ```
 
-Reading and confirming tickets then needs the password. Sending a ticket doesn't. On Render, the API won't start without a password unless it's the public demo.
+Reading and confirming tickets then needs the password. Sending a ticket doesn't, so a copy with a password also has limits:
+
+- One visitor can send 5 reports in 24 hours, and all visitors together can send 30. If you're logged in, only the total applies to you.
+- After 5 wrong passwords in 15 minutes, a visitor has to wait.
+
+The public bug report form is at http://localhost:5173/report?app=front-desk-board. It isn't part of the public demo, because everyone can read the tickets there.
+
+On Render, the API won't start without a password unless it's the public demo.
 
 ### 5. Run the agent once, in a third window
 
@@ -197,7 +204,7 @@ python break_it.py all
 
 The first command runs 27 tests. The second breaks the agent in 6 ways, such as missing data, a timeout and Claude being down, and shows what it does.
 
-To test the API, the demo reset and the agent with Postgres, start the database first (step 2 above). These 21 tests make their own database and delete it afterwards, so your tickets are safe.
+To test the API, the demo reset and the agent with Postgres, start the database first (step 2 above). These 28 tests make their own database and delete it afterwards, so your tickets are safe.
 
 ```powershell
 $env:TEST_DATABASE_URL = "postgresql://postgres:localdev@127.0.0.1:6000/triage"
