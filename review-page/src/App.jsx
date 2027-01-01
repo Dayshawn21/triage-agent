@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { confirmTicket, DEMO, getAgentStatus, getTickets, restoreSamples } from "./api";
+import { confirmTicket, DEMO, getAgentStatus, getTickets, isLoggedIn, logOut, restoreSamples } from "./api";
+import Login from "./Login";
 import NewTicket from "./NewTicket";
 import "./App.css";
 
@@ -77,7 +78,8 @@ function Ticket({ ticket, hidden, onConfirmed, onOutdated }) {
     } catch (err) {
       setError(err.message);
       setSaving(false);
-      if (err.status === 409) onOutdated(); // the saved answer changed, so load it
+      // The saved answer changed, so load it. Or your login ended, so ask for it again.
+      if (err.status === 409 || err.status === 401) onOutdated();
     }
   }
 
@@ -251,7 +253,7 @@ const WAKE_TRIES = 24;
 const WAKE_WAIT = 5_000;
 
 export default function App() {
-  const [tickets, setTickets] = useState(null); // null = still loading
+  const [loaded, setTickets] = useState(null); // null = still loading
   const [tab, setTab] = useState("review");
   const [kind, setKind] = useState(null); // the type to show, null = all
   const [openId, setOpenId] = useState(null); // the ticket you picked, null = none yet
@@ -260,6 +262,8 @@ export default function App() {
   const [stuck, setStuck] = useState(0);
   const [wakeTries, setWakeTries] = useState(DEMO ? WAKE_TRIES : 0);
   const [restoring, setRestoring] = useState(false);
+  const [loggedOut, setLoggedOut] = useState(false); // the API asked for a login
+  const tickets = loggedOut ? null : loaded; // even if a reply arrives after you log out
   const waking = !tickets && wakeTries > 0;
 
   const refresh = useCallback(() => {
@@ -269,14 +273,25 @@ export default function App() {
         setStuck(status.stuck);
         setError("");
       })
-      .catch((err) => setError(err.message));
+      .catch((err) => {
+        if (err.status === 401) showLogin();
+        else setError(err.message);
+      });
   }, []);
 
+  function showLogin() {
+    setLoggedOut(true);
+    setTickets(null); // don't leave private tickets on the screen
+    setError("");
+    setStuck(0);
+  }
+
   useEffect(() => {
+    if (loggedOut) return; // nothing to load until you log in
     refresh(); // once right away
     const timer = setInterval(refresh, 60_000); // then again and again
     return () => clearInterval(timer); // stop when the page closes
-  }, [refresh]);
+  }, [refresh, loggedOut]);
 
   // While the demo wakes up, try again soon and don't show an error yet.
   useEffect(() => {
@@ -339,6 +354,9 @@ export default function App() {
       <div className="page-head">
         <h1>Ticket review</h1>
         <Tabs chosen={tab} count={tickets?.length} onChoose={setTab} />
+        {tickets && isLoggedIn() && (
+          <button className="log-out" onClick={() => logOut().catch(() => {}).then(showLogin)}>Log out</button>
+        )}
       </div>
       {/* The other tab is hidden, not removed, so nothing you typed is lost. */}
       <div id="panel-review" className="panel" role="tabpanel" aria-labelledby="tab-review" hidden={tab !== "review"}>
@@ -359,7 +377,8 @@ export default function App() {
         {error && !waking && (
           <p className="notice notice-danger" role="alert">Could not refresh: {error}</p>
         )}
-        {!tickets && (waking || !error) && (
+        {loggedOut && <Login onLoggedIn={() => setLoggedOut(false)} />}
+        {!tickets && !loggedOut && (waking || !error) && (
           <p className="card empty" role="status">
             {DEMO ? "Waking up the demo. This can take about a minute…" : "Loading tickets…"}
           </p>
