@@ -137,6 +137,17 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(self.page.post("/demo/samples").status_code, 204)
             self.assertEqual(memory.find_by_id(28)["ticket_ids"], sample["ticket_ids"] + [40, 28])
 
+    def test_restoring_samples_forgets_what_visitors_confirmed(self):
+        demo.restore_samples(self.conn, date.today())
+        sample = triage.load("demo_tickets.json")[0]
+        reply = self.page.post(f"/tickets/{sample['ticket_ids'][0]}/confirm",
+                               json={"shown": sample["result"], "fixes": {}})
+        self.assertEqual(reply.json()["agent_result"], sample["result"])
+        self.page.post("/demo/samples")
+        self.assertEqual(self.page.get("/tickets/confirmed").json(), [])
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM tickets WHERE agent_result IS NOT NULL").fetchone()[0], 0)
+
     # ------------------------------------------------------------------ apps
     def test_same_words_about_two_apps_become_two_tickets(self):
         self.assertEqual(self.submit("a").status_code, 201)
@@ -157,8 +168,10 @@ class DatabaseTests(unittest.TestCase):
     def test_starting_the_api_updates_an_older_database(self):
         self.submit("old")
         self.memory().remember({"id": 1, "subject": "Old", "description": "x"}, GOOD, TODAY)
-        for table in ("inbox", "tickets"):
-            self.conn.execute(sql.SQL("ALTER TABLE {} DROP COLUMN app").format(sql.Identifier(table)))
+        for table, column in [("inbox", "app"), ("inbox", "visitor"), ("tickets", "app"),
+                              ("tickets", "agent_result"), ("tickets", "issue_url")]:
+            self.conn.execute(sql.SQL("ALTER TABLE {} DROP COLUMN {}").format(
+                sql.Identifier(table), sql.Identifier(column)))
         for _ in range(2):  # starting it again must be safe
             with self.page:
                 pass
@@ -166,6 +179,7 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT app FROM inbox ORDER BY id").fetchall(),
                          [("demo",), ("front-desk-board",)])
         self.assertEqual(self.memory().find_by_id(1)["app"], "demo")
+        self.assertEqual(self.page.post("/tickets/1/confirm", json={"shown": GOOD, "fixes": {}}).status_code, 200)
 
     # ----------------------------------------------------------------- login
     def need_password(self, password=PASSWORD):
@@ -297,6 +311,13 @@ class DatabaseTests(unittest.TestCase):
         self.conn.execute("UPDATE wrong_logins SET tried_at = now() - interval '16 minutes'")
         self.assertEqual(self.guess(PASSWORD), 200)
 
+    def test_you_can_log_in_while_the_agent_runs(self):
+        self.private_copy()
+        self.assertTrue(self.memory().start_run())
+        self.conn.execute(sql.SQL("ALTER DATABASE {} SET lock_timeout = '2s'").format(
+            sql.Identifier(self.conn.info.dbname)))  # fail, rather than wait forever
+        self.assertEqual(self.guess(PASSWORD), 200)
+
     def test_guesses_sent_together_cannot_beat_the_limit(self):
         self.private_copy()
         with ThreadPoolExecutor(12) as pool:
@@ -348,6 +369,48 @@ class DatabaseTests(unittest.TestCase):
             triage.confirm(memory, 2, ["primary_owner=Billing"], TODAY)
         for ticket_id in (1, 2):
             self.assertEqual(memory.find_by_id(ticket_id)["result"]["primary_owner"], "Billing")
+
+    def test_confirming_keeps_the_agents_own_answer(self):
+        memory = self.memory()
+        for ticket_id in (1, 2):
+            memory.remember({"id": ticket_id, "subject": f"Ticket {ticket_id}", "description": "x"}, GOOD, TODAY)
+        fixed = "Dayshawn" if GOOD["primary_owner"] == "Maya" else "Maya"
+        self.page.post("/tickets/1/confirm", json={"shown": GOOD, "fixes": {"primary_owner": fixed}})
+        with contextlib.redirect_stdout(io.StringIO()):
+            for _ in range(2):  # confirming it again doesn't replace the agent's answer with yours
+                triage.confirm(memory, 2, [f"primary_owner={fixed}"], TODAY)
+        shown = self.page.get("/tickets/confirmed").json()
+        self.assertEqual([t["ticket_ids"] for t in shown], [[2], [1]])
+        for ticket in shown:
+            self.assertEqual(ticket["agent_result"], GOOD)
+            self.assertEqual(ticket["result"]["primary_owner"], fixed)
+
+    def test_saving_a_github_issue(self):
+        memory = self.memory()
+        memory.remember({"id": 1, "app": "front-desk-board", "subject": "One", "description": "x"}, BOARD_GOOD, TODAY)
+        memory.remember({"id": 2, "subject": "Two", "description": "x"}, GOOD, TODAY)
+
+        def save(url, ticket_id=1):
+            return self.page.post(f"/tickets/{ticket_id}/issue", json={"url": url})
+
+        issue = "https://github.com/Dayshawn21/front-desk-board/issues/12"
+        self.assertEqual(save(issue).status_code, 409)  # not confirmed yet
+        memory.confirm(1, {}, TODAY)
+        memory.confirm(2, {}, TODAY)
+        self.assertEqual(save(f" {issue}#issuecomment-5 ").json(), {"issue_url": issue})
+        for wrong in ("javascript:alert(1)", "https://github.com/someone/else/issues/12", issue + "x",
+                      "https://github.com.evil.example/Dayshawn21/front-desk-board/issues/12",
+                      "https://evil.example/" + issue,
+                      "https://github.com/Dayshawn21/front-desk-board/pull/12"):
+            with self.subTest(wrong):
+                self.assertEqual(save(wrong).status_code, 400)
+        self.assertEqual(save(issue, ticket_id=2).status_code, 400)  # a made-up ticket
+        self.assertEqual(save(issue, ticket_id=99).status_code, 404)
+
+        shown = {t["ticket_ids"][0]: t for t in self.page.get("/tickets/confirmed").json()}
+        self.assertEqual((shown[1]["issue_url"], shown[1]["repo"]), (issue, "Dayshawn21/front-desk-board"))
+        self.assertIsNone(shown[2]["repo"])
+        self.assertEqual(save("").json(), {"issue_url": None})
 
     # ------------------------------------------------------------- agent runs
     def run_agent(self, replies):

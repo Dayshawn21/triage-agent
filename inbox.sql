@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS inbox (
 ALTER TABLE inbox ADD COLUMN IF NOT EXISTS app TEXT NOT NULL DEFAULT 'demo';
 ALTER TABLE IF EXISTS tickets ADD COLUMN IF NOT EXISTS app TEXT NOT NULL DEFAULT 'demo';
 
+-- What the agent answered before a person confirmed it, and the GitHub issue made from the ticket.
+ALTER TABLE IF EXISTS tickets ADD COLUMN IF NOT EXISTS agent_result JSONB;
+ALTER TABLE IF EXISTS tickets ADD COLUMN IF NOT EXISTS issue_url TEXT;
+
 -- Who sent it, scrambled. Only for the limit on each visitor, and cleared after a day.
 ALTER TABLE inbox ADD COLUMN IF NOT EXISTS visitor TEXT;
 
